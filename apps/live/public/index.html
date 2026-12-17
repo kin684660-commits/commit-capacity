@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#f8f8f5" />
+    <meta
+      name="description"
+      content="选择服务，预约未来时段，准时执行。逐笔复核主备请求、交付结果和测试合约结算。"
+    />
+    <title>Commit · Agent 服务预约</title>
+    <link rel="icon" href="/icon.svg" />
+    <link rel="stylesheet" href="/desk.css" />
+    <script type="module" src="/desk.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#content">跳到主内容</a>
+    <header class="bar">
+      <div class="wrap bar-content">
+        <a class="brand" href="/" aria-label="Commit 主页"
+          ><img src="/icon.svg" width="32" height="32" alt="" />Commit</a
+        >
+        <nav id="nav" aria-label="主导航">
+          <a href="/reserve">预约服务</a><a href="/orders">我的订单</a
+          ><a href="/evidence/run_510deba24b1d">比赛记录</a><a href="/docs">接入指南</a>
+        </nav>
+        <div id="health" class="badge waiting" role="status">检查服务中</div>
+      </div>
+    </header>
+    <main id="content" class="wrap" tabindex="-1">
+      <div class="loading">正在读取时间、价格与可用产能…</div>
+    </main>
+    <noscript>请启用 JavaScript 来签署预约并检查履约结果。</noscript>
+    <footer class="wrap">
+      <span>Commit <b>·</b> 独立测试环境 31337 <b>·</b> tCOM 无实际价值</span>
+      <span
+        ><a href="/learn">履约实验室</a> <a href="/docs">接口与边界</a>
+        <a
+          href="https://github.com/kin684660-commits/commit-capacity/tree/upgrade/okx-scheduled-delivery"
+          target="_blank"
+          rel="noreferrer"
+          >GitHub ↗</a
+        >
+        <span id="version"></span
+      ></span>
+    </footer>
+    <div id="toast" role="status" aria-live="polite" hidden></div>
+  </body>
+</html>

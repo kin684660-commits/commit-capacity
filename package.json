@@ -1,7 +1,7 @@
 {
   "name": "commit",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "packageManager": "pnpm@9.15.9",
   "scripts": {
     "doctor": "node scripts/doctor.mjs",
@@ -22,9 +22,44 @@
     "deploy:xlayer": "node scripts/deploy-xlayer.mjs",
     "pack:staging": "node scripts/pack-staging.mjs",
     "smoke:quote": "node scripts/smoke-quote.mjs",
-    "smoke:1952": "COMMIT_SMOKE_1952=1 node scripts/smoke-1952.mjs"
+    "smoke:1952": "COMMIT_SMOKE_1952=1 node scripts/smoke-1952.mjs",
+    "build:live": "node apps/live/scripts/build.mjs",
+    "start:live": "node --experimental-sqlite apps/live/.build/server.mjs",
+    "test:live": "node --experimental-sqlite --experimental-strip-types --import ./scripts/ts-esm.mjs --test --test-concurrency=1 apps/live/tests/*.test.mjs",
+    "test:all": "corepack pnpm build && corepack pnpm test:unit && corepack pnpm test:integration && corepack pnpm test:contracts && corepack pnpm build:live && corepack pnpm test:live",
+    "test:browser": "node --experimental-strip-types --import ./scripts/ts-esm.mjs apps/live/scripts/browser-e2e.mjs",
+    "package:live": "python3 apps/live/scripts/package.py"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.13.0"
+  },
+  "pnpm": {
+    "overrides": {
+      "next>postcss": "8.5.28",
+      "source-map-js@<1.2.2": "1.2.2",
+      "sharp@>=0.35.0 <0.35.5": "0.35.5",
+      "semver@>=7.0.0 <7.8.6": "7.8.6",
+      "ws@>=8.0.0 <8.23.0": "8.23.0",
+      "ws@>=7 <7.5.14": "7.5.14",
+      "cross-spawn@>=7 <7.1.1": "7.1.1",
+      "tmp@<0.2.7": "0.2.7",
+      "hardhat>adm-zip": "0.6.1",
+      "hardhat>undici": "6.29.1",
+      "hardhat>uuid": "11.1.1",
+      "mocha>serialize-javascript": "7.1.3",
+      "follow-redirects@<1.16.2": "1.16.2",
+      "semver@>=6 <6.3.2": "6.3.2",
+      "semver@>=5 <5.7.3": "5.7.3",
+      "fast-uri@>=3 <3.1.9": "3.1.9",
+      "qs@>=6 <6.16.1": "6.16.1",
+      "bn.js@>=4 <4.12.3": "4.12.3",
+      "pbkdf2@>=3 <3.1.7": "3.1.7",
+      "cookie@<0.7.0": "0.7.2",
+      "lodash@>=4 <4.18.1": "4.18.1",
+      "mocha>glob": "14.0.6",
+      "mocha>minimatch": "11.0.10",
+      "minimatch@>=11.0.6 <11.0.10": "11.0.10",
+      "mocha>diff": "8.0.3"
+    }
   }
 }

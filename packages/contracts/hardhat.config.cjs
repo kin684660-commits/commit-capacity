@@ -1,4 +1,17 @@
-require("@nomicfoundation/hardhat-toolbox");
+require("@nomicfoundation/hardhat-ethers");
+require("@nomicfoundation/hardhat-chai-matchers");
+const { subtask } = require("hardhat/config");
+const { TASK_COMPILE_SOLIDITY_GET_SOLC_BUILD } = require("hardhat/builtin-tasks/task-names");
+
+// Use exactly the same pinned compiler as the standalone runtime build.
+// No remote compiler cache or network dependency after the locked install.
+subtask(TASK_COMPILE_SOLIDITY_GET_SOLC_BUILD).setAction(async ({ solcVersion }) => {
+  const longVersion = require("solc").version();
+  if (solcVersion !== "0.8.24" || !longVersion.startsWith(solcVersion + "+")) {
+    throw new Error("Expected locked solc 0.8.24");
+  }
+  return { compilerPath: require.resolve("solc/soljson.js"), isSolcJs: true, version: solcVersion, longVersion };
+});
 const fs = require("fs");
 const path = require("path");
 

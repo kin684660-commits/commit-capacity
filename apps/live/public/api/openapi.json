@@ -1,0 +1,1070 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Commit • Scheduled Agent Services",
+    "version": "0.2.0",
+    "description": "独立 EVM 31337，使用无价值 tCOM，金额为 10⁻⁶ tCOM。报价 deadline、start、end 为 Unix 秒，serverTime、事件时间为毫秒。仅查询任务，无真实支付。"
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "paths": {
+    "/api/health": {
+      "get": {
+        "operationId": "health",
+        "summary": "调度器、数据库和主备进程健康",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400/401/403/404/409/413/415/429/500/503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/config": {
+      "get": {
+        "operationId": "config",
+        "summary": "合约、服务和网络配置",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400/401/403/404/409/413/415/429/500/503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/services": {
+      "get": {
+        "operationId": "services",
+        "summary": "可预约服务目录",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400/401/403/404/409/413/415/429/500/503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/history": {
+      "get": {
+        "operationId": "history",
+        "summary": "原比赛公开测试网快照",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400/401/403/404/409/413/415/429/500/503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/live/slots": {
+      "get": {
+        "operationId": "slots",
+        "summary": "最近 8 个候选时段。开始时间相隔 30 秒",
+        "parameters": [
+          {
+            "name": "quantity",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20
+            }
+          },
+          {
+            "name": "windowSec",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 30,
+              "maximum": 900,
+              "multipleOf": 15
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400/401/403/404/409/413/415/429/500/503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/capacity/quote": {
+      "get": {
+        "operationId": "queryQuote",
+        "summary": "快速询价，不锁定库存",
+        "parameters": [
+          {
+            "name": "service",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "rfc",
+                "papers",
+                "market"
+              ]
+            }
+          },
+          {
+            "name": "serviceClass",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "search",
+                "rfc",
+                "papers",
+                "market"
+              ]
+            }
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 140
+            }
+          },
+          {
+            "name": "quantity",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20
+            }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "live",
+                "timeout",
+                "invalid",
+                "unavailable"
+              ]
+            }
+          },
+          {
+            "name": "minResults",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5
+            }
+          },
+          {
+            "name": "timeoutMs",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 8000
+            }
+          },
+          {
+            "name": "leadSeconds",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 10,
+              "maximum": 604800
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "windowSec",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 30,
+              "maximum": 900
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quote"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400/401/403/404/409/413/415/429/500/503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "quote",
+        "summary": "生成免费报价，不锁定库存",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quote"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400/401/403/404/409/413/415/429/500/503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/live/session": {
+      "post": {
+        "operationId": "createSession",
+        "summary": "设置或恢复浏览器 Cookie，返回会话摘要",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sessionHash": {
+                      "type": "string"
+                    },
+                    "serverTime": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "sessionHash",
+                    "serverTime"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400/401/403/404/409/413/415/429/500/503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/live/prepare": {
+      "post": {
+        "operationId": "prepare",
+        "summary": "获得 EIP-712 签署内容，请独立复算再签名",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "loopback": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Prepare"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "typed": {
+                      "type": "object"
+                    },
+                    "quote": {
+                      "$ref": "#/components/schemas/Quote"
+                    }
+                  },
+                  "required": [
+                    "typed",
+                    "quote"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400/401/403/404/409/413/415/429/500/503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reservations": {
+      "post": {
+        "operationId": "reserve",
+        "summary": "提交一次性签名，相同会话及签名可安全重试",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "loopback": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Signed"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Booking"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400/401/403/404/409/413/415/429/500/503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/live/orders": {
+      "get": {
+        "operationId": "list",
+        "summary": "当前会话最近 50 笔预约",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "loopback": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "orders": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Booking"
+                      }
+                    }
+                  },
+                  "required": [
+                    "orders"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400/401/403/404/409/413/415/429/500/503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/live/orders/{id}": {
+      "get": {
+        "operationId": "order",
+        "summary": "订单详情、请求、证据与结算",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "loopback": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^rsv_[a-f0-9]{32}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400/401/403/404/409/413/415/429/500/503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/live/orders/{id}/decision": {
+      "post": {
+        "operationId": "decide",
+        "summary": "验收或按原始记录复核，60 秒期满自动结算",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "loopback": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^rsv_[a-f0-9]{32}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Booking"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400/401/403/404/409/413/415/429/500/503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/live/registry": {
+      "get": {
+        "operationId": "offers",
+        "summary": "主备服务登记、限额、单价和可复核的 EVM 交易",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400/401/403/404/409/413/415/429/500/503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "QuoteInput": {
+        "type": "object",
+        "properties": {
+          "service": {
+            "type": "string",
+            "enum": [
+              "rfc",
+              "papers",
+              "market"
+            ]
+          },
+          "serviceClass": {
+            "type": "string",
+            "enum": [
+              "search",
+              "rfc",
+              "papers",
+              "market"
+            ]
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 140
+          },
+          "queries": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 140
+            },
+            "minItems": 1,
+            "maxItems": 20
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "live",
+              "timeout",
+              "invalid",
+              "unavailable"
+            ]
+          },
+          "minResults": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "timeoutMs": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 8000
+          },
+          "leadSeconds": {
+            "type": "integer",
+            "minimum": 10,
+            "maximum": 604800
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "windowSec": {
+            "type": "integer",
+            "minimum": 30,
+            "maximum": 900
+          },
+          "window": {
+            "type": "object",
+            "properties": {
+              "start": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "end": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "start"
+            ]
+          }
+        },
+        "required": [],
+        "additionalProperties": false,
+        "description": "同一查询用 query，批量用 queries。UTC 开始时间向上对齐 15 秒。显式窗口结束向下对齐。market 仅接受配置列出的币对。",
+        "examples": [
+          {
+            "quantity": 3,
+            "query": "okx x layer"
+          },
+          {
+            "service": "papers",
+            "query": "Named Data Networking",
+            "timeoutMs": 8000
+          },
+          {
+            "service": "market",
+            "query": "BTC-USDT"
+          }
+        ]
+      },
+      "Quote": {
+        "type": "object",
+        "properties": {
+          "quoteId": {
+            "type": "string",
+            "pattern": "^qte_[a-f0-9]{32}$"
+          },
+          "quantity": {
+            "type": "integer"
+          },
+          "order": {
+            "type": "object"
+          },
+          "terms": {
+            "type": "object"
+          },
+          "termsHash": {
+            "type": "string"
+          },
+          "amounts": {
+            "type": "object"
+          },
+          "deadline": {
+            "type": "integer"
+          },
+          "asset": {
+            "type": "object"
+          },
+          "registry": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "p": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "b": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "judge": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "window": {
+            "type": "object"
+          },
+          "stock": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "quoteId",
+          "quantity",
+          "order",
+          "terms",
+          "termsHash",
+          "amounts",
+          "deadline",
+          "asset",
+          "registry",
+          "p",
+          "b",
+          "judge",
+          "window",
+          "stock"
+        ]
+      },
+      "Prepare": {
+        "type": "object",
+        "properties": {
+          "quoteId": {
+            "type": "string",
+            "pattern": "^qte_[a-f0-9]{32}$"
+          },
+          "buyer": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          }
+        },
+        "required": [
+          "quoteId",
+          "buyer"
+        ]
+      },
+      "Signed": {
+        "type": "object",
+        "properties": {
+          "quoteId": {
+            "type": "string",
+            "pattern": "^qte_[a-f0-9]{32}$"
+          },
+          "buyer": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "signature": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{130}$"
+          }
+        },
+        "required": [
+          "quoteId",
+          "buyer",
+          "signature"
+        ]
+      },
+      "Booking": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^rsv_[a-f0-9]{32}$"
+          },
+          "cid": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "reserved",
+              "running",
+              "review",
+              "settled"
+            ]
+          },
+          "order": {
+            "type": "object"
+          },
+          "amounts": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "cid",
+          "status",
+          "order",
+          "amounts"
+        ]
+      },
+      "Order": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^rsv_[a-f0-9]{32}$"
+          },
+          "cid": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "reserved",
+              "running",
+              "review",
+              "settled"
+            ]
+          },
+          "buyer": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "quote": {
+            "$ref": "#/components/schemas/Quote"
+          },
+          "open": {
+            "type": "object"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "attempts": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "cid",
+          "status",
+          "buyer",
+          "quote",
+          "open",
+          "events",
+          "attempts",
+          "results"
+        ]
+      },
+      "Decision": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "accept"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "appeal"
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "count",
+                  "source",
+                  "timing",
+                  "calculation"
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "reason"
+            ]
+          }
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "requestId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "requestId"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
+      }
+    },
+    "securitySchemes": {
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-commit_live"
+      },
+      "loopback": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "commit_live"
+      }
+    }
+  }
+}

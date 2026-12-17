@@ -27,5 +27,7 @@ apps/web/.next/
 apps/live/.build/
 packages/contracts/cache/
 packages/contracts/artifacts/
+*.sqlite
+*.sqlite-journal
 *.sqlite-wal
 *.sqlite-shm
