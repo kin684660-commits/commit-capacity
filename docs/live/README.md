@@ -83,6 +83,8 @@ Attempts marked `UNCERTAIN` after recovery, insufficient results and a missed ho
 
 ## Verification
 
+In the standalone runtime, `node verify.mjs receipt.json` accepts multiple files, or use `node verify.mjs -` to read one JSON order from standard input. The exit code is 0 on success, 1 when any supplied proof fails, and 2 for missing arguments. Errors identify the item and failed check without echoing the document or a stack trace.
+
 Run from the repository root with Node 24, Corepack and Python 3.9+. The build uses pnpm 9.15.9 and local solc 0.8.24. After the first locked install, the compiler and deterministic tests work offline. Browser tests require an existing Playwright and Chromium installation. Provide `COMMIT_PLAYWRIGHT` as the module path and `COMMIT_CHROME` as the browser executable if needed.
 
 ```sh
