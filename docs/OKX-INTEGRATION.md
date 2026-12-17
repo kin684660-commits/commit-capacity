@@ -1,5 +1,7 @@
 # OKX integration
 
+> Historical snapshot of the 2026 competition. Statements about availability and listing status refer to the recorded checks. See [scheduled service](live/README.md) for the upgraded branch.
+
 P0 uses OKX as the **spot** for finding Commit, not as the matching engine.
 
 ## Live (2026-09-18)

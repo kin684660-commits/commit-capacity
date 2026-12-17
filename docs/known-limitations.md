@@ -1,5 +1,7 @@
 # Known limitations
 
+> Historical snapshot of the 2026 competition. Statements about availability and listing status refer to the recorded checks. See [scheduled service](live/README.md) for the upgraded branch.
+
 - Primary, backup, and the verifier are operated by this project. SearchNode and Nova use a fixed public corpus. This is not an open provider market.
 - tCOM has no value. This is not commercial mainnet.
 - One controlled fault test is not a production reliability claim.

@@ -1,83 +1,53 @@
-# Commit
+# Commit · 提前预约 Agent 服务
 
-<p>
-  <a href="README.md"><img alt="English" src="https://img.shields.io/badge/English-e8e4dc?style=for-the-badge&color=6b6560" /></a>
-  <a href="README.zh-CN.md"><img alt="中文" src="https://img.shields.io/badge/中文-0B57D0?style=for-the-badge" /></a>
-</p>
+[English](README.md) · [实现与测试](docs/live/README.md) · [接口定义](apps/live/public/api/openapi.json) · [原比赛提交历史](https://github.com/kin684660-commits/commit-capacity/tree/093e87477c75a6103793cfc5b1363d53ad599e7a)
 
-Commit 回答两个问题。
+Commit 把未来可用的服务次数作为预约对象。买方先看价格和时段，再确认服务条款。到点后由服务端发起调用，主服务失约可触发一次备用接管。交付按规则验收，未使用的执行费退回，可归责的违约从保证金赔付。
 
-1. **我以后要用一个接入 Commit 的 OKX AI 服务，能不能提前订？** 能。通过 **Commit Capacity Quote** 订下一段未来时间。接入接口已经准备好，其他 OKX AI ASP 也可以通过 `POST /execute` 接入。
-2. **OKX AI 市场上的 ASP 供应商答应了之后到底做得怎么样，能不能留下证据，供下一次复盘？** 能。超时、备用接手、保证金扣罚都留在同一条记录里。这些记录让服务商下一次复盘时，有证据可以对照：当时承诺了什么，实际发生了什么。
+**此分支为赛后升级版。** 原比赛记录来自 X Layer 测试网 1952。新订单运行在持久化的单机 EVM 31337，实际执行 Solidity，tCOM 没有兑换价值。禁止向本项目提供真实私钥、助记词或资金。所有网络请求均为公开数据读取或项目自己的服务，不连接交易账户。
 
-**[线上原型 →](https://commit.jibai.site/)** · OKX.AI ASP **#13781** · X Layer 测试网 **1952** · 不是主网
+![市场波动分析的任务参数、主备报价和预约明细](docs/live/reserve.png)
 
-![首页](docs/assets/01-home.png)
+## 三分钟跑一笔
 
-## 1. 能不能提前订
+需要 Node.js 22.13 以上，推荐使用 Node 24。在 macOS 或 Linux 的仓库根目录执行以下命令。压缩包自带运行代码，首次使用无需安装 npm 包。
 
-用户调用已上架的 **Commit Capacity Quote**。这个演示会自动分到下一个还能订的时间段。报价里有起止时间、主服务和备用、应答时限、总价。报价不会锁定名额，确认之后才算预约。
-
-![未来时间段的报价](docs/assets/03-future-window-quote.png)
-
-`POST` https://commit.jibai.site/api/capacity/quote
-
-截图取自 2026 年 9 月 21 日的英文页面。图里那个时间段只是当天的例子，不是现在仍然有效的报价。截图页脚当时还写着代码仓库未公开；公开源码就是现在这个仓库。
-
-## 2. 答应了之后做得怎么样
-
-[`run_510deba24b1d`](https://commit.jibai.site/evidence/run_510deba24b1d) 把承诺和实际履约放在同一条记录里。
-
-当时预约了 20 次搜索。转让前先执行了两次：第一次由主服务正常返回；第二次是受控故障测试，主服务超过 **8 秒**仍未应答，备用服务 Nova 接手并返回结果。这 8 秒是主服务单次尝试的时限，不是整单完成时间。
-
-随后，剩余的 **18 次**转给另一个钱包。新钱包又成功调用了一次，最终剩余 **17 次**，然后这笔预约关闭并完成结算。三次请求最终都成功，共消耗 3 次额度。
-
-超时、备用接手、扣罚保证金，就是下一次复盘可以对照的记录：当时承诺了什么，实际发生了什么。
-
-![这笔预约的证据](docs/assets/07-protocol-evidence.png)
-
-用户最初预付 **0.24 tCOM**：其中 **0.04** 是两家服务商的预约费，**0.20** 进入执行托管。最终成功执行 3 次，支付 **0.03**；剩余 **0.17** 未使用托管在结算后计入用户的可领取余额。主服务超时产生的 **0.02** 补偿来自它的保证金，不是执行托管。转让时新钱包支付的 **0.15 tCOM** 是另一笔款项，不包含在最初的 0.24 里。页面上的可领取金额，还不等于已经提走。tCOM 没有价值。
-
-![结算怎么拆](docs/assets/08-settlement-breakdown.png)
-
-另一笔 [`run_429d2129ab1e`](https://commit.jibai.site/agent) 留下了当时实际返回的搜索结果：EIP-712、RFC 2119，以及 X Layer 的网络说明，语料是一份固定的公开材料。这一笔没有关闭，也没有结算。上面那笔没有保存检索正文。两笔是不同的记录。
-
-![保存下来的检索结果](docs/assets/05-delivered-search-results.png)
-
-## 各层做什么
-
-| 层 | 做什么 |
-| --- | --- |
-| **OKX AI** | 服务发现与预约入口；Commit Capacity Quote 已上架 |
-| **Commit** | 锁定未来服务窗口、主备切换，并记下履约，供复盘稳定交付能力 |
-| **X Layer 1952** | 托管、保证金、结算 |
-| **接入的服务商** | 实际执行 Search v1（演示中为 SearchNode / Nova） |
-
-现在的主服务、备用服务和验证者都由项目方运营。
-
-| | |
-| --- | --- |
-| 产品 | https://commit.jibai.site/ |
-| 预约和履约记录 | https://commit.jibai.site/evidence/run_510deba24b1d |
-| 保存的检索结果 | https://commit.jibai.site/agent |
-| 服务商接入说明 | https://commit.jibai.site/adapter |
-| tCOM | [`0x01F0171f1D2cb9e2Ec133538f155bE79dda81d5E`](https://www.okx.com/web3/explorer/xlayer-test/address/0x01F0171f1D2cb9e2Ec133538f155bE79dda81d5E) |
-| 登记合约 | [`0x1Ee0Adbdc8A06504BaaE33a607185F7D9786Ac64`](https://www.okx.com/web3/explorer/xlayer-test/address/0x1Ee0Adbdc8A06504BaaE33a607185F7D9786Ac64) |
-
-局限见 `docs/known-limitations.md`。条款见 `docs/protocol-terms.md`。接入说明见 `docs/provider-contract.md`。
-
-## 在本机跑起来
-
-Hardhat 不需要私钥。默认不会连接主网 196，也不会连上生产数据库。
-
-```bash
-corepack pnpm install --frozen-lockfile
-corepack pnpm run doctor
-corepack pnpm test:unit
-corepack pnpm test:integration
-corepack pnpm test:contracts
-corepack pnpm build
-corepack pnpm demo:local
+```sh
+(cd deploy/tokyo/live && shasum -a 256 -c commit-runtime.sha256)
+mkdir -p .local/runtime
+tar -xzf deploy/tokyo/live/commit-runtime.tgz -C .local/runtime
+(cd .local/runtime && shasum -a 256 -c SHA256SUMS)
+node --experimental-sqlite .local/runtime/server.mjs
 ```
 
-演示还在跑的时候，打开 http://127.0.0.1:3000/evidence/local 。这个地址只在本机有效。`demo:local` 用的是本机 Hardhat **31337**。比赛用的是测试网 **1952**。
+1. 打开[预约服务](http://127.0.0.1:4320/)，选择网络协议检索，输入 `RFC 9110`，单次限时选 2 秒，故障演练选主方超时。
+2. 获取实时报价并检查合计 0.050 tCOM。主备预约费各 0.020，另托管 0.010 执行费。签名后才锁定名额。浏览器只为本单生成一次性测试地址。
+3. 关闭网页并保持服务进程运行。到点后用同一浏览器回到[我的订单](http://127.0.0.1:4320/orders)。检查主方超时与备用成功。超时是主动注入的，备用实际查询目录。
+4. 选择确认或复核。若这次备用交付通过，买方收到 0.020 罚金，余额从初始 1.000 变为 0.970。确认这笔执行费只记一次。无操作时 60 秒后系统复验结算。
+5. 下载订单 JSON，导入[履约实验室](http://127.0.0.1:4320/learn)。按顺序复盘八个步骤。把某一行结果改掉后再次导入，检查能否通过核验。
+
+可在第二个终端用独立 Agent 发起同类实验。
+
+```sh
+node .local/runtime/agent.mjs http://127.0.0.1:4320 rfc 'RFC 9110' timeout appeal .local/proof.json
+node .local/runtime/verify.mjs .local/proof.json
+```
+
+## 服务范围
+
+| 服务 | 正常执行 | 备用处理 |
+| --- | --- | --- |
+| 网络协议检索 | 在 9,884 条 RFC 目录记录和原项目协议资料中按关键词检索 | 同一份目录，换用另一种排序规则 |
+| 学术文献检索 | 访问 Crossref，返回标题、年份与 DOI | 请求 OpenAlex，检查条数、关键词和 DOI 去重 |
+| 市场波动分析 | 读取 OKX 公开小时线，复算 24 小时变化和 K-means 振幅分组 | 调用同源历史行情接口，有共同故障风险 |
+
+`live` 执行实际任务。`timeout`、`invalid`、`unavailable` 是明确标识并写入签名条款的故障演练。当前实现没有调用收费大语言模型。论文检索会把关键词发给外部服务，请勿输入个人或敏感资料。
+
+## 代码与边界
+
+- [原比赛使用记录](evidence/t31-user-side.md)记载 2026 年 9 月 18 日曾经通过 OKX AI 的 #13781 获取免费报价并创建预约。今天要证明市场内可调用，需要重新从正式用户入口测试。HTTP 兼容测试和行情调用各自只能证明对应路径。
+- [测试网历史凭证](apps/live/data/xlayer-1952.json)中，5 号订单包含转让与结算，6 号订单保存了交付示例，核查时未关闭。两笔分开呈现。现版不操作原钱包，不提供新订单的二级转让。
+- 赛后新增了服务端定时派发、跨服务共享库存、真实数据适配器、显式验收与规则复核、断点恢复、离线验签和交互教学。主备执行器、时钟、验证者与节点都由项目运行。这个信任假设决定了能证明的范围。
+- 运行源码见 [apps/live](apps/live)，原领域模型、历史 Next.js 前端和 API 继续保留在仓库。设计、操作命令、自动化验证和风险见[技术指南](docs/live/README.md)与[切换手册](deploy/tokyo/live/README.md)。
+
+使用 `corepack pnpm install --frozen-lockfile --ignore-scripts` 按锁文件安装构建依赖。运行 `corepack pnpm test:all` 复测领域模型、原 API、主备 HTTP、合约、打包和新服务，再用 `corepack pnpm --filter @commit/web build` 验证历史前端。赛后升级包含 Codex 辅助开发。许可见 [MIT](LICENSE)。

@@ -1,83 +1,61 @@
-# Commit
+# Commit · Schedule Agent services
 
-<p>
-  <a href="README.md"><img alt="English" src="https://img.shields.io/badge/English-0B57D0?style=for-the-badge" /></a>
-  <a href="README.zh-CN.md"><img alt="中文" src="https://img.shields.io/badge/中文-e8e4dc?style=for-the-badge&color=6b6560" /></a>
-</p>
+[简体中文](README.zh-CN.md) · [Technical guide](docs/live/README.md) · [API](apps/live/public/api/openapi.json) · [Competition source](https://github.com/kin684660-commits/commit-capacity/tree/093e87477c75a6103793cfc5b1363d53ad599e7a)
 
-Commit answers two questions.
+A buyer reserves future capacity at an agreed price and service level. Commit tracks each attempt, switches once when necessary, checks the delivered output and settles the order. A quoted slot is available until another buyer books it. Only a signed, admitted reservation consumes capacity.
 
-1. **I will need an OKX AI service connected to Commit later. Can I book it ahead?** Yes. Book a future window through **Commit Capacity Quote**. The provider interface is ready: other OKX AI ASPs can connect through `POST /execute`.
-2. **After an ASP on the OKX AI market has promised, how did they actually deliver — and is there evidence for the next review?** Yes. A timeout, a backup takeover, and a bond penalty stay on the same record. That gives the provider evidence to review next time: what was promised, and what actually happened.
+**This branch is the post-competition version.** It runs Solidity in a persistent, single-operator Ethereum VM on chain ID 31337. tCOM has no monetary value. There is no external wallet, public RPC, payment, exchange account or mainnet transaction. The original X Layer 1952 records remain separate.
 
-**[Live prototype →](https://commit.jibai.site/)** · OKX.AI ASP **#13781** · X Layer testnet **1952** · not mainnet
+![Current booking UI showing the market analysis adapter and estimated reservation price](docs/live/reserve.png)
 
-![Homepage](docs/assets/01-home.png)
+## Run a complete order
 
-## 1. Can I book it ahead?
+Use Node.js 22.13 or later, preferably Node 24. The portable build needs no installed npm packages. From the repository root on macOS or Linux run the following in a clean directory.
 
-The user calls **Commit Capacity Quote**. This demo assigns the next available future window. The quote shows start and end, primary and backup, the attempt timeout, and the price. A quote does not lock a seat. Confirmation does.
-
-![Future-window quote](docs/assets/03-future-window-quote.png)
-
-`POST` https://commit.jibai.site/api/capacity/quote
-
-The screenshots are real captures from 21 Sep 2026. The quoted window was an example at capture time, not a standing offer. The footer in those frames still says the source repo was unpublished — it is now this repository.
-
-## 2. How did the promise actually go?
-
-[`run_510deba24b1d`](https://commit.jibai.site/evidence/run_510deba24b1d) keeps the promise and the outcome on one record.
-
-It reserved 20 search calls. Before the transfer, two calls ran: the first returned from the primary; the second was a controlled fault test — the primary missed **8 seconds**, and backup Nova returned the result. Eight seconds is the primary attempt deadline, not the time to finish the whole order.
-
-The remaining **18** calls then moved to another wallet. That wallet succeeded once. **17** remained, and the reservation was closed and settled. All three requests ultimately succeeded, using 3 calls in total.
-
-The miss, the backup, and the bond penalty are what a provider reviews next time: what was promised, and what actually happened.
-
-![Protocol evidence](docs/assets/07-protocol-evidence.png)
-
-The user prepaid **0.24 tCOM**: **0.04** in reservation fees for both providers, **0.20** in execution escrow. Three successful calls paid **0.03**. The remaining **0.17** of unused escrow became claimable by the user at settlement. The **0.02** compensation for the primary miss came from that provider's bond, not from execution escrow. The **0.15 tCOM** the new wallet paid to take the transfer is a separate amount, outside the original 0.24. A claimable balance is not a completed withdrawal. tCOM has no value.
-
-![Settlement breakdown](docs/assets/08-settlement-breakdown.png)
-
-A second run, [`run_429d2129ab1e`](https://commit.jibai.site/agent), stores what search actually returned: EIP-712, RFC 2119, and X Layer network information, from a fixed public corpus. That run did not close or settle. The run above did not keep response bodies. They are two different records.
-
-![Saved search results](docs/assets/05-delivered-search-results.png)
-
-## Where each layer sits
-
-| Layer | Role |
-| --- | --- |
-| **OKX AI** | Discovery and the reservation entry. Commit Capacity Quote is listed. |
-| **Commit** | Locks the future window, fails over to backup, and keeps the record used to review stable delivery |
-| **X Layer 1952** | Escrow, bonds, and settlement |
-| **Participating provider** | Runs Search v1 (SearchNode / Nova in this demo) |
-
-Today the primary, backup, and verifier are project-operated.
-
-| | |
-| --- | --- |
-| Product | https://commit.jibai.site/ |
-| Reservation and delivery record | https://commit.jibai.site/evidence/run_510deba24b1d |
-| Saved search results | https://commit.jibai.site/agent |
-| Provider contract | https://commit.jibai.site/adapter |
-| tCOM | [`0x01F0171f1D2cb9e2Ec133538f155bE79dda81d5E`](https://www.okx.com/web3/explorer/xlayer-test/address/0x01F0171f1D2cb9e2Ec133538f155bE79dda81d5E) |
-| Registry | [`0x1Ee0Adbdc8A06504BaaE33a607185F7D9786Ac64`](https://www.okx.com/web3/explorer/xlayer-test/address/0x1Ee0Adbdc8A06504BaaE33a607185F7D9786Ac64) |
-
-Limitations: `docs/known-limitations.md`. Terms: `docs/protocol-terms.md`. Join contract: `docs/provider-contract.md`.
-
-## Local quick start
-
-No private keys for Hardhat. Defaults never touch mainnet 196 or the production database.
-
-```bash
-corepack pnpm install --frozen-lockfile
-corepack pnpm run doctor
-corepack pnpm test:unit
-corepack pnpm test:integration
-corepack pnpm test:contracts
-corepack pnpm build
-corepack pnpm demo:local
+```sh
+(cd deploy/tokyo/live && shasum -a 256 -c commit-runtime.sha256)
+mkdir -p .local/runtime
+tar -xzf deploy/tokyo/live/commit-runtime.tgz -C .local/runtime
+(cd .local/runtime && shasum -a 256 -c SHA256SUMS)
+node --experimental-sqlite .local/runtime/server.mjs
 ```
 
-Then http://127.0.0.1:3000/evidence/local while the stack is running (local-only). `demo:local` uses Hardhat **31337**. Contest chain is **1952**.
+Visit [the booking desk](http://127.0.0.1:4320/). Select protocol retrieval, enter `RFC 9110`, request a quote and confirm. Close the tab if desired. Return in the same browser to [orders](http://127.0.0.1:4320/orders) to accept or request a rule-based review. The scheduler remains active while the server is up. After delivery, a 60-second review window ends in automatic revalidation and settlement. Download the JSON and open [the walkthrough](http://127.0.0.1:4320/learn).
+
+For a headless order with an explicitly injected primary timeout, run this from a second terminal at the repository root.
+
+```sh
+node .local/runtime/agent.mjs http://127.0.0.1:4320 rfc 'RFC 9110' timeout appeal .local/proof.json
+node .local/runtime/verify.mjs .local/proof.json
+```
+
+The normal mode `live` performs real work. `timeout`, `invalid` and `unavailable` are opt-in drills bound to the signed request. Protocol retrieval uses a pinned RFC index and project corpus offline. Paper retrieval contacts Crossref or OpenAlex. Market analysis fetches 60 closed hourly bars from the OKX public market API and fits a two-cluster range model. No generative model is claimed.
+
+## Inspect the implementation
+
+| Concern | Implementation |
+| --- | --- |
+| Provider offers, shared inventory, bonds and settlement | [ScheduledRegistry.sol](packages/contracts/contracts/ScheduledRegistry.sol), [offers](apps/live/src/offers.mjs) |
+| Quote, EIP-712, escrow and transaction verification | [protocol](apps/live/src/protocol.mjs), [VM](apps/live/src/evm.mjs), [verifier](apps/live/src/verify.mjs) |
+| Durable queue, timeouts and recovery | [SQLite](apps/live/src/db.mjs), [scheduler](apps/live/src/orders.mjs), [workers](apps/live/src/providers.mjs) |
+| Retrieval, analytics and validation | [adapters](apps/live/src/services.mjs), [API](apps/live/src/server.mjs), [browser buyer](apps/live/public/handoff.mjs) |
+| Repeatable experiments | [test matrix](docs/live/README.md#verification), [release procedure](deploy/tokyo/live/README.md) |
+
+```sh
+corepack pnpm install --frozen-lockfile --ignore-scripts
+corepack pnpm test:all
+corepack pnpm --filter @commit/web build
+corepack pnpm package:live
+```
+
+The pnpm version and Solidity compiler are pinned. The public-facing runtime is built from `apps/live`, reusing the domain package, contracts and original corpus. The older Next.js, PGlite API and provider implementation remain available for regression work. Run only one process per SQLite database. A change in deployed contract bytecode requires an explicit migration.
+
+## Evidence limits
+
+The [September 18 T31 note](evidence/t31-user-side.md) describes an OKX AI user-side free quote through ASP #13781 followed by a held reservation. A direct HTTP quote today cannot establish current marketplace approval. A public price feed cannot establish a marketplace purchase either.
+
+The [historical receipts](apps/live/data/xlayer-1952.json) separate two records. Commitment 5 used three calls, transferred remaining rights and settled. Commitment 6 retained search outputs and was unclosed at the recorded check. The new service does not move those rights or operate the old wallets.
+
+One project operates both workers, the clock, the verifier and the embedded chain. The verifier can prove internal consistency of signed evidence. Independent consensus, external data truth, cross-market capacity and impartial arbitration remain outside that guarantee. See [trust and privacy](docs/live/README.md#trust-and-privacy) before experimenting.
+
+[MIT](LICENSE). The post-competition implementation and documentation were developed with Codex assistance.

@@ -1,5 +1,7 @@
 # Architecture
 
+> Historical snapshot of the 2026 competition. Statements about availability and listing status refer to the recorded checks. See [scheduled service](live/README.md) for the upgraded branch.
+
 Commit reserves future agent-service capacity (window, quantity, SLA) with bonded backup. Not an agent storefront. A quote is not a reservation.
 
 OKX AI supports discovery and the listed quote. Commit coordinates reservation and execution. X Layer records the on-chain terms and settlement trail.

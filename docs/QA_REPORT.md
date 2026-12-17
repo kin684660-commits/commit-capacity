@@ -1,5 +1,7 @@
 # QA_REPORT (2026-09-19)
 
+> Historical snapshot of the 2026 competition. Statements about availability and listing status refer to the recorded checks. See [scheduled service](live/README.md) for the upgraded branch.
+
 Recorded through T31 / T34. T32 (physical phone) is the remaining look.
 
 - Env: local Mac, Node 22.17.1, PGlite, Hardhat 31337

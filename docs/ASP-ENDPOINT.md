@@ -1,5 +1,7 @@
 # ASP / A2MCP quote endpoint
 
+> Historical snapshot of the 2026 competition. Statements about availability and listing status refer to the recorded checks. See [scheduled service](live/README.md) for the upgraded branch.
+
 P0 lists a **free** capacity quote. Paid x402 is frozen (D009).
 
 ## Live
