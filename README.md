@@ -54,7 +54,7 @@ The pnpm version and Solidity compiler are pinned. The public-facing runtime is 
 
 The [September 18 T31 note](evidence/t31-user-side.md) describes an OKX AI user-side free quote through ASP #13781 followed by a held reservation. A direct HTTP quote today cannot establish current marketplace approval. A public price feed cannot establish a marketplace purchase either.
 
-The [historical receipts](apps/live/data/xlayer-1952.json) separate two records. Commitment 5 used three calls, transferred remaining rights and settled. Commitment 6 retained search outputs and was unclosed at the recorded check. The new service does not move those rights or operate the old wallets.
+The [historical receipts](apps/live/data/xlayer-1952.json) separate two records. Commitment 5 used three calls, transferred remaining rights and settled. Commitment 6 retained search outputs. The December 17 snapshot shows `status = 1` (closed, unsettled) and 0.100 locked per provider. See the [status constants](packages/contracts/contracts/CommitmentRegistry.sol#L26). The new service does not move those rights or operate the old wallets.
 
 One project operates both workers, the clock, the verifier and the embedded chain. The verifier can prove internal consistency of signed evidence. Independent consensus, external data truth, cross-market capacity and impartial arbitration remain outside that guarantee. See [trust and privacy](docs/live/README.md#trust-and-privacy) before experimenting.
 

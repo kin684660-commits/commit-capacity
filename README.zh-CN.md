@@ -46,7 +46,7 @@ node .local/runtime/verify.mjs .local/proof.json
 ## 代码与边界
 
 - [原比赛使用记录](evidence/t31-user-side.md)记载 2026 年 9 月 18 日曾经通过 OKX AI 的 #13781 获取免费报价并创建预约。今天要证明市场内可调用，需要重新从正式用户入口测试。HTTP 兼容测试和行情调用各自只能证明对应路径。
-- [测试网历史凭证](apps/live/data/xlayer-1952.json)中，5 号订单包含转让与结算，6 号订单保存了交付示例，核查时未关闭。两笔分开呈现。现版不操作原钱包，不提供新订单的二级转让。
+- [测试网历史凭证](apps/live/data/xlayer-1952.json)中，5 号订单包含转让与结算，6 号订单保存了交付示例。12 月 17 日快照为 `status = 1`，即已关闭、未结算，主备各有 0.100 保证金尚锁定。参见[状态常量](packages/contracts/contracts/CommitmentRegistry.sol#L26)。两笔分开呈现。现版不操作原钱包，不提供新订单的二级转让。
 - 赛后新增了服务端定时派发、跨服务共享库存、真实数据适配器、显式验收与规则复核、断点恢复、离线验签和交互教学。主备执行器、时钟、验证者与节点都由项目运行。这个信任假设决定了能证明的范围。
 - 运行源码见 [apps/live](apps/live)，原领域模型、历史 Next.js 前端和 API 继续保留在仓库。设计、操作命令、自动化验证和风险见[技术指南](docs/live/README.md)与[切换手册](deploy/tokyo/live/README.md)。
 
