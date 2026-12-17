@@ -176,6 +176,9 @@ export async function createReservation(db: Db, clock: ChainClock, buyer: string
 
     const start = Number(terms.start);
     const end = Number(terms.end);
+    if (start <= now) throw new ApiError("QUOTE_EXPIRED", "service window already started", 409);
+    const used = await tx.query(`SELECT id FROM reservations WHERE quote_id = $1`, [quoteId]);
+    if (used.rows.length) throw new ApiError("NO_CAPACITY", "quote already reserved", 409);
     const held = await tx.query<{ start_ts: string; end_ts: string }>(
       `SELECT start_ts, end_ts FROM provider_windows WHERE status = 'held'`,
     );
@@ -184,10 +187,7 @@ export async function createReservation(db: Db, clock: ChainClock, buyer: string
     }
 
     const reservationId = id("rsv");
-    const deadline =
-      start > now
-        ? Math.min(now + DEMO.reservationTtlSeconds, start - 1)
-        : now + DEMO.reservationTtlSeconds;
+    const deadline = Math.min(now + DEMO.reservationTtlSeconds, start - 1);
     if (deadline <= now) throw new ApiError("OUTSIDE_WINDOW", "reservation would expire before use");
 
     await tx.query(

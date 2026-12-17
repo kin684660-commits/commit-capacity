@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createQuote, createReservation, labCapacityRace } from "./occupancy.js";
 import { issueDevSession, issueNonce, sessionWallet, verifyLogin } from "./auth.js";
@@ -33,10 +33,24 @@ import {
 
 const quoteHits = new Map<string, { n: number; reset: number }>();
 
+function requireAdmin(req: IncomingMessage) {
+  const configured = process.env.COMMIT_PROVIDER_ADMIN_TOKEN;
+  const input = req.headers["x-commit-admin"];
+  if (!configured || configured === "change-me-local-only" || configured.length < 24 ||
+      typeof input !== "string" || Buffer.byteLength(input) !== Buffer.byteLength(configured) ||
+      !timingSafeEqual(Buffer.from(input), Buffer.from(configured))) {
+    throw new ApiError("NOT_OWNER", "admin access required", 403);
+  }
+}
+
 function rateLimit(ip: string) {
   const now = Date.now();
   const cur = quoteHits.get(ip);
   if (!cur || cur.reset < now) {
+    if (quoteHits.size >= 4096) {
+      for (const [key, item] of quoteHits) if (item.reset < now) quoteHits.delete(key);
+      if (quoteHits.size >= 8192) throw new ApiError("RATE_LIMITED", "too many requests", 429, true);
+    }
     quoteHits.set(ip, { n: 1, reset: now + 60_000 });
     return;
   }
@@ -46,12 +60,14 @@ function rateLimit(ip: string) {
 
 function readBody(req: IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
-    let d = "";
-    req.on("data", (c) => {
-      d += c;
-      if (d.length > 1_000_000) reject(new ApiError("INVALID_INPUT", "body too large"));
+    const parts: Buffer[] = [];
+    let size = 0;
+    req.on("data", (c: Buffer) => {
+      size += c.length;
+      if (size > 1_000_000) return reject(new ApiError("INVALID_INPUT", "body too large", 413));
+      parts.push(c);
     });
-    req.on("end", () => resolve(d));
+    req.on("end", () => resolve(Buffer.concat(parts).toString("utf8")));
     req.on("error", reject);
   });
 }
@@ -77,7 +93,7 @@ function parseJson(raw: string): Record<string, unknown> {
   if (!raw) return {};
   try {
     const v = JSON.parse(raw);
-    if (!v || typeof v !== "object") throw new Error("not object");
+    if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("not object");
     return v as Record<string, unknown>;
   } catch {
     throw new ApiError("INVALID_INPUT", "invalid json");
@@ -89,7 +105,7 @@ function webOrigin() {
 }
 
 function sessionCookie(id: string) {
-  const secure = process.env.COMMIT_COOKIE_SECURE === "1" ? "; Secure" : "";
+  const secure = webOrigin().startsWith("https://") || process.env.COMMIT_COOKIE_SECURE === "1" ? "; Secure" : "";
   return `commit_session=${id}; HttpOnly; SameSite=Lax; Path=/${secure}`;
 }
 
@@ -105,8 +121,18 @@ export function createHandler(db: Db, clock: ChainClock) {
       res.end();
       return;
     }
-    const url = new URL(req.url || "/", "http://127.0.0.1");
+    res.setHeader("cache-control", "no-store");
+    res.setHeader("x-content-type-options", "nosniff");
     try {
+      const url = new URL(req.url || "/", "http://127.0.0.1");
+      if (url.pathname.startsWith("/api/admin/") ||
+          (req.method === "POST" && ["/api/evidence", "/api/lab/capacity-race"].includes(url.pathname))) {
+        requireAdmin(req);
+      }
+      if (req.method === "POST" && url.pathname !== "/api/capacity/quote" &&
+          req.headers.origin && req.headers.origin !== webOrigin()) {
+        throw new ApiError("NOT_OWNER", "origin mismatch", 403);
+      }
       if (req.method === "GET" && url.pathname === "/api/health") {
         const ping = async (base: string) => {
           const ctrl = new AbortController();
@@ -152,7 +178,7 @@ export function createHandler(db: Db, clock: ChainClock) {
           assetDecimals: 6,
           token: process.env.COMMIT_TOKEN || null,
           registry: process.env.COMMIT_REGISTRY || null,
-          rpc: process.env.COMMIT_RPC_URL || null,
+          rpcConfigured: Boolean(process.env.COMMIT_RPC_URL),
           providers: { primary: DEMO.primaryName, backup: DEMO.backupName },
           quoteTtlSeconds: DEMO.quoteTtlSeconds,
           reservationTtlSeconds: DEMO.reservationTtlSeconds,
@@ -229,7 +255,10 @@ export function createHandler(db: Db, clock: ChainClock) {
       }
       const commitmentGet = /^\/api\/commitments\/([^/]+)$/.exec(url.pathname);
       if (req.method === "GET" && commitmentGet) {
-        send(res, 200, await getReservationView(db, commitmentGet[1], now));
+        const wallet = await sessionWallet(db, cookieSession(req), now);
+        const view = await getReservationView(db, commitmentGet[1], now);
+        if (view.owner.toLowerCase() !== wallet.toLowerCase()) throw new ApiError("NOT_OWNER", "not the current owner", 403);
+        send(res, 200, view);
         return;
       }
       const commitmentExec = /^\/api\/commitments\/([^/]+)\/execute$/.exec(url.pathname);
@@ -281,7 +310,8 @@ export function createHandler(db: Db, clock: ChainClock) {
       }
       const requestGet = /^\/api\/requests\/([^/]+)$/.exec(url.pathname);
       if (req.method === "GET" && requestGet) {
-        send(res, 200, await getLogical(db, requestGet[1]));
+        const wallet = await sessionWallet(db, cookieSession(req), now);
+        send(res, 200, await getLogical(db, requestGet[1], wallet));
         return;
       }
       const listingGet = /^\/api\/listings\/([^/]+)$/.exec(url.pathname);
@@ -332,14 +362,21 @@ export function createHandler(db: Db, clock: ChainClock) {
         return;
       }
       if (req.method === "GET" && url.pathname === "/api/admin/outbox") {
+        send(res, 200, { jobs: await pendingOutbox(db) });
+        return;
+      }
+      if (req.method === "POST" && url.pathname === "/api/admin/outbox") {
         const sender = chainEnabled() ? await chainSender(db) : undefined;
-        send(res, 200, { jobs: await pendingOutbox(db), processed: await processOutbox(db, sender) });
+        send(res, 200, { processed: await processOutbox(db, sender) });
         return;
       }
       if (req.method === "POST" && url.pathname === "/api/admin/warp") {
         if (process.env.COMMIT_ALLOW_DEV_SESSION !== "1") throw new ApiError("NOT_OWNER", "warp disabled", 403);
         const body = parseJson(await readBody(req));
         const seconds = Number(body.seconds || 61);
+        if (process.env.COMMIT_CHAIN_ID !== "31337" || !Number.isSafeInteger(seconds) || seconds < 1 || seconds > 3600) {
+          throw new ApiError("INVALID_INPUT", "local test clock only");
+        }
         const block = await warp(seconds);
         send(res, 200, { timestamp: Number(block.timestamp), traceId });
         return;
@@ -363,8 +400,8 @@ export function createHandler(db: Db, clock: ChainClock) {
         send(res, err.http, err.body(traceId));
         return;
       }
-      console.error(err);
-      const message = err instanceof Error ? err.message : "internal error";
+      console.error("request failed", traceId, err instanceof Error ? err.name : "unknown");
+      const message = "internal error";
       send(res, 500, { error: { code: "COMMIT_BUG", message, retryable: false, traceId } });
     }
   };

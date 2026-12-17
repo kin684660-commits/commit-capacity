@@ -299,8 +299,8 @@ function tokenAddr() {
 
 function configuredChainId() {
   const id = Number(process.env.COMMIT_CHAIN_ID || DEMO.chainId);
-  if (id === 196) {
-    throw new ApiError("CHAIN_UNAVAILABLE", "mainnet 196 disabled", 503, true);
+  if (id !== 1952 && id !== 31337) {
+    throw new ApiError("CHAIN_UNAVAILABLE", "unsupported chain, test networks only", 503, true);
   }
   return id;
 }
@@ -457,6 +457,8 @@ export async function warp(seconds: number) {
 
 export async function createOnchain(db: Db, owner: string, reservationId: string) {
   if (!chainEnabled()) throw new ApiError("CHAIN_UNAVAILABLE", "no local chain", 503, true);
+  const loaded = await loadTerms(db, reservationId);
+  if (loaded.buyer.toLowerCase() !== owner.toLowerCase()) throw new ApiError("NOT_OWNER", "not the current owner", 403);
   const existing = await db.query<{ commitment_id: string }>(
     `SELECT commitment_id FROM chain_links WHERE reservation_id = $1`,
     [reservationId],
@@ -464,11 +466,9 @@ export async function createOnchain(db: Db, owner: string, reservationId: string
   if (existing.rows[0]) {
     return { commitmentId: existing.rows[0].commitment_id, already: true };
   }
-  const loaded = await loadTerms(db, reservationId);
-  if (loaded.buyer.toLowerCase() !== owner.toLowerCase()) throw new ApiError("NOT_OWNER", "not the current owner", 403);
-
   const client = publicClient();
   const chainId = Number(await client.getChainId());
+  if (chainId !== configuredChainId()) throw new ApiError("CHAIN_UNAVAILABLE", "RPC network mismatch", 503);
   const primary = process.env.COMMIT_PRIMARY as `0x${string}`;
   const backup = process.env.COMMIT_BACKUP as `0x${string}`;
   const verifier = process.env.COMMIT_VERIFIER as `0x${string}`;
@@ -610,6 +610,7 @@ async function signAndSubmitCheckpoint(
   const { ownerEpoch } = await loadTerms(db, reservationId);
   const client = publicClient();
   const chainId = Number(await client.getChainId());
+  if (chainId !== configuredChainId()) throw new ApiError("CHAIN_UNAVAILABLE", "RPC network mismatch", 503);
   const now = Number((await client.getBlock({ blockTag: "latest" })).timestamp);
   const nextSeq = Number(link.rows[0].sequence) + 1;
   const cp = {

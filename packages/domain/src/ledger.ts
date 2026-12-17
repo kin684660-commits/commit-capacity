@@ -6,6 +6,7 @@ export type Actor = "A" | "C" | "P" | "B";
 export type ProviderId = "P" | "B";
 
 export type Ledger = {
+  netDeposits: bigint;
   owner: Actor;
   ownerEpoch: number;
   status: "OPEN" | "CLOSED" | "SETTLED";
@@ -36,6 +37,7 @@ export function createCommitment(): Ledger {
   const deposit = DEMO.buyerTotal;
   const fees = DEMO.primaryReservationFee + DEMO.backupReservationFee;
   return {
+    netDeposits: deposit + 2n * DEMO.bondPerProvider,
     owner: "A",
     ownerEpoch: 1,
     status: "OPEN",
@@ -69,7 +71,7 @@ export function lockedUnits(s: Ledger): number {
 }
 
 export function contractAssets(s: Ledger): bigint {
-  return s.escrow + s.lockedBondP + s.lockedBondB + s.freeBondP + s.freeBondB + totalClaimable(s);
+  return s.netDeposits;
 }
 
 export function totalClaimable(s: Ledger): bigint {
@@ -165,6 +167,7 @@ export function transferRemaining(s: Ledger, buyer: Actor, price: bigint): Ledge
   const seller = s.owner;
   return {
     ...s,
+    netDeposits: s.netDeposits + price,
     owner: buyer,
     ownerEpoch: s.ownerEpoch + 1,
     listed: false,
@@ -191,7 +194,7 @@ export function closeAndSettle(s: Ledger): Ledger {
 
 export function withdraw(s: Ledger, who: Actor): { state: Ledger; paid: bigint } {
   const paid = s.claimable[who];
-  return { state: { ...s, claimable: { ...s.claimable, [who]: 0n } }, paid };
+  return { state: { ...s, netDeposits: sub(s.netDeposits, paid), claimable: { ...s.claimable, [who]: 0n } }, paid };
 }
 
 export function assertInvariants(s: Ledger) {

@@ -17,7 +17,7 @@ import { ApiError } from "../src/errors.js";
 const now0 = 1_800_000_000;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const providerServer = path.join(root, "apps/providers/src/server.mjs");
-const ADMIN = "change-me-local-only";
+const ADMIN = "isolated-test-fixture-only-3042";
 
 function listenPort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -51,9 +51,9 @@ async function login(db: Db, clock: ReturnType<typeof manualClock>, key = genera
   const now = await clock.chainNowSec();
   const { nonce, address } = await issueNonce(db, account.address, now);
   const message = siweMessage({
-    domain: "localhost",
+    domain: "localhost:3000",
     address,
-    uri: "http://localhost:3080",
+    uri: "http://localhost:3000",
     nonce,
     chainId: 1952,
     issuedAt: isoFromUnix(now),
@@ -300,6 +300,23 @@ describe("W09 router T04–T14", () => {
     await expect(executeRequest(db, clock, a.wallet, rsv.reservationId, "listed", "listed-1")).rejects.toMatchObject({
       code: "LISTING_LOCKED",
     });
+  });
+
+  it("checks owner and current epoch before returning a cached response", async () => {
+    const a = await login(db, clock), b = await login(db, clock);
+    const rsv = await heldReservation(db, clock, a.wallet);
+    clock.set(now0 + DEMO.minLeadSeconds);
+    const id = rsv.reservationId;
+    const first = await executeRequest(db, clock, a.wallet, id, "HTTP", "shared");
+    await expect(executeRequest(db, clock, b.wallet, id, "HTTP", "shared")).rejects.toMatchObject({ code: "NOT_OWNER" });
+    const listing = await prepareList(db, a.wallet, id, b.wallet, now0 + DEMO.minLeadSeconds);
+    await buyListing(db, b.wallet, listing.listingId);
+    await expect(executeRequest(db, clock, a.wallet, id, "HTTP", "shared")).rejects.toMatchObject({ code: "NOT_OWNER" });
+    clock.set(now0 + DEMO.minLeadSeconds + 3);
+    // The legacy limiter measures wall-clock milliseconds, not block time.
+    await new Promise(resolve => setTimeout(resolve, DEMO.minIntervalMs + 50));
+    const second = await executeRequest(db, clock, b.wallet, id, "TLS", "shared");
+    expect(second).not.toEqual(first);
   });
 
   it("T21 old owner cannot execute after buy", async () => {

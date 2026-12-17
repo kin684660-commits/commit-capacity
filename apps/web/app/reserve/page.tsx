@@ -23,7 +23,7 @@ async function siweLogin() {
     .ethereum;
   if (!eth) throw new Error("No injected wallet. Connect a browser wallet to reserve on this host.");
   const [address] = (await eth.request({ method: "eth_requestAccounts" })) as string[];
-  const nonce = await api<{ nonce: string; chainId?: number }>("/api/auth/nonce", {
+  const nonce = await api<{ nonce: string; address: string; chainId?: number }>("/api/auth/nonce", {
     method: "POST",
     body: JSON.stringify({ address }),
   });
@@ -32,7 +32,7 @@ async function siweLogin() {
   const domain = window.location.host;
   const uri = window.location.origin;
   const chainId = nonce.chainId || 1952;
-  const message = `${domain} wants you to sign in with your Ethereum account:\n${address}\n\nCommit reservation login.\n\nURI: ${uri}\nVersion: 1\nChain ID: ${chainId}\nNonce: ${nonce.nonce}\nIssued At: ${issuedAt}\nExpiration Time: ${expirationTime}`;
+  const message = `${domain} wants you to sign in with your Ethereum account:\n${nonce.address}\n\nCommit reservation login.\n\nURI: ${uri}\nVersion: 1\nChain ID: ${chainId}\nNonce: ${nonce.nonce}\nIssued At: ${issuedAt}\nExpiration Time: ${expirationTime}`;
   const client = createWalletClient({ transport: custom(eth) });
   const signature = await client.signMessage({ account: address as `0x${string}`, message });
   return api("/api/auth/verify", { method: "POST", body: JSON.stringify({ message, signature }) });

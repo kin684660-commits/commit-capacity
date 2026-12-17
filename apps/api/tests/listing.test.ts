@@ -16,9 +16,9 @@ async function login(db: Db, clock: ReturnType<typeof manualClock>) {
   const now = await clock.chainNowSec();
   const { nonce, address } = await issueNonce(db, account.address, now);
   const message = siweMessage({
-    domain: "localhost",
+    domain: "localhost:3000",
     address,
-    uri: "http://localhost:3080",
+    uri: "http://localhost:3000",
     nonce,
     chainId: 1952,
     issuedAt: isoFromUnix(now),

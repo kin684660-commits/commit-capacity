@@ -22,3 +22,10 @@ xlayer-wallets.json
 apps/web/.next/
 *.tsbuildinfo
 .internal/
+
+# Commit scheduled service
+apps/live/.build/
+packages/contracts/cache/
+packages/contracts/artifacts/
+*.sqlite-wal
+*.sqlite-shm

@@ -15,12 +15,12 @@ const db = await openDb(dataDir);
 await recoverInflight(db);
 const server = http.createServer(createHandler(db, clock));
 server.listen(port, bind, () => {
-  console.log(`commit api ${bind}:${port} (pglite ${dataDir || "memory"} rpc ${process.env.COMMIT_RPC_URL || "off"})`);
+  console.log(`commit api ${bind}:${port} (pglite ${dataDir || "memory"} rpc ${process.env.COMMIT_RPC_URL ? "configured" : "off"})`);
 });
 
 setInterval(() => {
   void (async () => {
     const sender = chainEnabled() ? await chainSender(db) : undefined;
     await processOutbox(db, sender);
-  })();
+  })().catch(() => console.error("outbox cycle failed, check chain availability"));
 }, 2000).unref();

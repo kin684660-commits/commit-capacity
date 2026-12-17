@@ -5,6 +5,11 @@ import { ApiError } from "./errors.js";
 
 const SESSION_TTL = 60 * 60;
 const NONCE_TTL = 10 * 60;
+function loginChain() {
+  const id = Number(process.env.COMMIT_CHAIN_ID || 1952);
+  if (id !== 31337 && id !== 1952) throw new ApiError("CHAIN_UNAVAILABLE", "test networks only", 503);
+  return id;
+}
 
 export function normalizeWallet(value: string): `0x${string}` {
   try {
@@ -22,7 +27,7 @@ export async function issueNonce(db: Db, addressRaw: string, nowSec: number) {
     address,
     nowSec + NONCE_TTL,
   ]);
-  return { nonce, address, expiresAt: nowSec + NONCE_TTL, chainId: 1952 };
+  return { nonce, address, expiresAt: nowSec + NONCE_TTL, chainId: loginChain() };
 }
 
 export function siweMessage(opts: {
@@ -45,10 +50,24 @@ export async function verifyLogin(
   const message = String(body.message || "");
   const signature = String(body.signature || "") as `0x${string}`;
   if (!message || !signature) throw new ApiError("INVALID_INPUT", "message and signature required");
-  const nonce = /Nonce: ([a-f0-9]+)/.exec(message)?.[1];
+  const nonce = /^Nonce: ([a-f0-9]{16})$/m.exec(message)?.[1];
   const addressLine = message.split("\n")[1]?.trim();
   if (!nonce || !addressLine) throw new ApiError("INVALID_INPUT", "SIWE message missing nonce or address");
   const address = normalizeWallet(addressLine);
+  const origin = new URL(process.env.COMMIT_WEB_ORIGIN || "http://localhost:3000");
+  const issuedAt = /^Issued At: ([^\n]+)$/m.exec(message)?.[1] || "";
+  const expirationTime = /^Expiration Time: ([^\n]+)$/m.exec(message)?.[1] || "";
+  const start = Date.parse(issuedAt) / 1000;
+  const end = Date.parse(expirationTime) / 1000;
+  const expected = siweMessage({
+    domain: origin.host, uri: origin.origin, address, nonce, chainId: loginChain(), issuedAt, expirationTime,
+  });
+  const utc = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/;
+  if (message !== expected || !utc.test(issuedAt) || !utc.test(expirationTime) ||
+      !Number.isFinite(start) || !Number.isFinite(end) || start > nowSec + 30 ||
+      start < nowSec - NONCE_TTL - 30 || end <= nowSec || end <= start || end - start > SESSION_TTL + 1) {
+    throw new ApiError("NOT_OWNER", "invalid sign-in scope or time", 401);
+  }
   const row = await db.query<{ address: string; expires_at: string }>(
     `SELECT address, expires_at FROM auth_nonces WHERE nonce = $1`,
     [nonce],
@@ -59,22 +78,26 @@ export async function verifyLogin(
   if (found.address.toLowerCase() !== address.toLowerCase()) {
     throw new ApiError("NOT_OWNER", "nonce wallet mismatch", 401);
   }
-  await db.query(`DELETE FROM auth_nonces WHERE nonce = $1`, [nonce]);
-
-  const ok = await verifyMessage({ address, message, signature });
+  const ok = await verifyMessage({ address, message, signature }).catch(() => false);
   if (!ok) throw new ApiError("NOT_OWNER", "bad signature", 401);
 
   const sessionId = randomBytes(16).toString("hex");
-  await db.query(`INSERT INTO sessions (id, wallet, expires_at, revoked) VALUES ($1, $2, $3, FALSE)`, [
-    sessionId,
-    address,
-    nowSec + SESSION_TTL,
-  ]);
-  return { sessionId, wallet: address, expiresAt: nowSec + SESSION_TTL };
+  const expiresAt = Math.min(nowSec + SESSION_TTL, Math.floor(end));
+  await db.transaction(async (tx) => {
+    const used = await tx.query(
+      `DELETE FROM auth_nonces WHERE nonce = $1 AND address = $2 AND expires_at > $3 RETURNING nonce`,
+      [nonce, address, nowSec],
+    );
+    if (!used.rows.length) throw new ApiError("NOT_OWNER", "nonce already consumed", 401);
+    await tx.query(`INSERT INTO sessions (id, wallet, expires_at, revoked) VALUES ($1, $2, $3, FALSE)`,
+      [sessionId, address, expiresAt]);
+  });
+  return { sessionId, wallet: address, expiresAt };
 }
 
 export async function issueDevSession(db: Db, addressRaw: string, nowSec: number) {
-  if (process.env.COMMIT_ALLOW_DEV_SESSION !== "1") {
+  if (process.env.COMMIT_ALLOW_DEV_SESSION !== "1" || process.env.COMMIT_CHAIN_ID !== "31337" ||
+      !["127.0.0.1", "localhost", "::1"].includes(process.env.COMMIT_BIND || "127.0.0.1")) {
     throw new ApiError("NOT_OWNER", "dev session disabled", 403);
   }
   const address = normalizeWallet(addressRaw);

@@ -50,9 +50,9 @@ describe("quote HTTP", () => {
     const account = privateKeyToAccount(generatePrivateKey());
     const { nonce, address } = await issueNonce(db, account.address, now0);
     const message = siweMessage({
-      domain: "localhost",
+      domain: "localhost:3000",
       address,
-      uri: "http://localhost:3080",
+      uri: "http://localhost:3000",
       nonce,
       chainId: 1952,
       issuedAt: isoFromUnix(now0),
@@ -113,4 +113,44 @@ describe("quote HTTP", () => {
       server.close();
     }
   });
+});
+
+it("rejects mismatched login domain, time, chain and replay without consuming the valid challenge", async () => {
+  const db = await openDb(), account = privateKeyToAccount(generatePrivateKey());
+  const { address, nonce } = await issueNonce(db, account.address, now0);
+  const fields = { domain: "localhost:3000", address, uri: "http://localhost:3000", nonce,
+    chainId: 1952, issuedAt: isoFromUnix(now0), expirationTime: isoFromUnix(now0 + 180) };
+  for (const modified of [{ domain: "example.org" }, { uri: "https://example.org" }, { chainId: 196 },
+    { expirationTime: isoFromUnix(now0 - 1) }, { issuedAt: isoFromUnix(now0 + 120) }]) {
+    const message = siweMessage({ ...fields, ...modified });
+    await expect(verifyLogin(db, now0, { message, signature: await account.signMessage({ message }) })).rejects.toMatchObject({ http: 401 });
+  }
+  const message = siweMessage(fields);
+  await expect(verifyLogin(db, now0, { message, signature: "0x00" })).rejects.toMatchObject({ http: 401 });
+  const body = { message, signature: await account.signMessage({ message }) };
+  const replies = await Promise.allSettled([verifyLogin(db, now0, body), verifyLogin(db, now0, body)]);
+  expect(replies.filter(r => r.status === "fulfilled")).toHaveLength(1);
+  const current = await db.query<{ expires_at: string }>("SELECT expires_at FROM sessions");
+  expect(current.rows).toHaveLength(1);
+  expect(Number(current.rows[0].expires_at)).toEqual(now0 + 180);
+  await db.close();
+});
+
+it("does not publish the operator RPC, administrative state, recovery or private orders", async () => {
+  const db = await openDb();
+  const { server, base } = await listen(createHandler(db, manualClock(now0)));
+  try {
+    for (const [path, method] of [["/api/admin/outbox", "GET"], ["/api/admin/outbox", "POST"],
+      ["/api/admin/warp", "POST"], ["/api/admin/recover", "POST"], ["/api/evidence", "POST"],
+      ["/api/lab/capacity-race", "POST"], ["/api/admin/t30", "GET"]]) {
+      const response = await fetch(base + path, { method });
+      expect(response.status).toBe(403);
+    }
+    const config = await (await fetch(base + "/api/config")).json();
+    expect(config).not.toHaveProperty("rpc");
+    for (const path of ["/api/commitments/missing", "/api/requests/missing"]) {
+      expect((await fetch(base + path)).status).toBe(401);
+    }
+    expect((await fetch(base + "/api/auth/nonce", { method: "POST", headers: { origin: "https://example.org" } })).status).toBe(403);
+  } finally { server.close(); await db.close(); }
 });

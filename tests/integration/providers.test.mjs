@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const server = path.join(root, "apps/providers/src/server.mjs");
-const ADMIN = "change-me-local-only";
+const ADMIN = "isolated-test-fixture-only-3042";
 
 function start(role, port) {
   return spawn(process.execPath, [server, role], {

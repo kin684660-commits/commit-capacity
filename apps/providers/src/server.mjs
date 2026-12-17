@@ -13,7 +13,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROLE = process.argv[2] === "nova" ? "nova" : "search-node";
 const PROVIDER_ID = ROLE === "nova" ? "nova" : "search-node";
 const PORT = Number(process.env[ROLE === "nova" ? "NOVA_PORT" : "SEARCHNODE_PORT"] || (ROLE === "nova" ? 3043 : 3042));
-const ADMIN = process.env.COMMIT_PROVIDER_ADMIN_TOKEN || "change-me-local-only";
+const ADMIN = process.env.COMMIT_PROVIDER_ADMIN_TOKEN;
 
 const corpus = JSON.parse(fs.readFileSync(path.join(__dirname, "../corpus.json"), "utf8"));
 /** @type {Map<string, object>} */
@@ -60,7 +60,7 @@ function sleep(ms) {
 
 function authorized(req) {
   const hdr = req.headers["x-commit-admin"] || "";
-  return hdr === ADMIN;
+  return !!ADMIN && ADMIN.length >= 24 && hdr === ADMIN;
 }
 
 const server = http.createServer(async (req, res) => {

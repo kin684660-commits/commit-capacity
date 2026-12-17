@@ -76,3 +76,10 @@ describe("T30 standard play", () => {
     expect(lockedUnits(s)).toBe(DEMO.quantity);
   });
 });
+
+it("detects a single micro-unit accidentally credited without a deposit", () => {
+  const order = createCommitment();
+  assertInvariants(order);
+  order.claimable.P += 1n;
+  expect(() => assertInvariants(order)).toThrow();
+});

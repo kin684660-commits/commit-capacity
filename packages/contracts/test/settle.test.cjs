@@ -313,3 +313,110 @@ describe("W07 checkpoints and settle", () => {
     expect(sum).to.equal(590_000n);
   });
 });
+
+describe("Upgrade: access control and scheduled settlement", () => {
+  it("refuses LIST/CLOSE through the unrestricted usage checkpoint path", async () => {
+    const ctx = await deploy();
+    await fundAndCreate(ctx);
+    for (const purpose of [1, 2]) {
+      const cp = emptyList({
+        commitmentId: 1n, ownerEpoch: 1n, sequence: 1n, purpose,
+        successPrimary: 0n, successBackup: 0n, breachPrimary: 0n, breachBackup: 0n,
+        evidenceHash: ethers.ZeroHash, deadline: BigInt((await ethers.provider.getBlock("latest")).timestamp) + 60n,
+      });
+      await expect(ctx.registry.connect(ctx.buyerC).submitCheckpoint(cp, await signCp(ctx, cp)))
+        .to.be.revertedWithCustomError(ctx.registry, "BadPurpose");
+    }
+  });
+
+  it("caps even a uint256 maximum breach count in fixed work and emits the correct id", async () => {
+    const ctx = await deploy();
+    await fundAndCreate(ctx, 999n);
+    const cp = emptyList({
+      commitmentId: 1n, ownerEpoch: 1n, sequence: 1n, purpose: 0,
+      successPrimary: 0n, successBackup: 0n, breachPrimary: ethers.MaxUint256, breachBackup: 0n,
+      evidenceHash: ethers.ZeroHash, deadline: BigInt((await ethers.provider.getBlock("latest")).timestamp) + 60n,
+    });
+    await expect(ctx.registry.submitCheckpoint(cp, await signCp(ctx, cp)))
+      .to.emit(ctx.registry, "PenaltyAccrued").withArgs(1n, ctx.primary.address, 100000n);
+    expect(await ctx.registry.claimable(ctx.buyer.address)).to.equal(100000n);
+  });
+
+  async function pair() {
+    const [issuer, buyer, primary, backup, verifier, other] = await ethers.getSigners();
+    const credit = await (await ethers.getContractFactory("SandboxCredit")).deploy();
+    const registry = await (await ethers.getContractFactory("ScheduledRegistry")).deploy(
+      await credit.getAddress(), verifier.address, primary.address, backup.address);
+    const reg = await registry.getAddress();
+    await credit.initialize(reg, primary.address, backup.address);
+    for (const provider of [primary, backup]) {
+      await credit.connect(provider).approve(reg, 2000000n);
+      await registry.connect(provider).depositBond(2000000n);
+      await registry.connect(provider).offer(20, 6, [10000, 15000, 20000]);
+    }
+    const now = BigInt((await ethers.provider.getBlock("latest")).timestamp);
+    const start = ((now + 100n) / 15n) * 15n;
+    const d = await domain(registry);
+    async function booking(actor = buyer, id = 111n, extra = {}) {
+      const terms = { ...termsShape(await credit.getAddress(), 31337n, start, start + 60n),
+        schemaVersion: "search.v2", quantity: 2n, ...extra };
+      const v = { buyer: actor.address, reservationId: id, termsHash: await registry.hashTerms(terms),
+        primary: primary.address, backup: backup.address, nonce: 0n, deadline: start - 1n };
+      const sigs = { buyer: await actor.signTypedData(d, CREATE_TYPES, v),
+        primary: await primary.signTypedData(d, CREATE_TYPES, v), backup: await backup.signTypedData(d, CREATE_TYPES, v),
+        verifier: await verifier.signTypedData(d, CREATE_TYPES, v) };
+      return [actor.address, id, v.nonce, v.deadline, terms, sigs];
+    }
+    return { registry, credit, issuer, buyer, primary, backup, verifier, other, start, booking };
+  }
+
+  it("enforces role-specific registration, price agreement and test credit limits", async () => {
+    const { registry: r, credit, buyer, backup, verifier, booking } = await pair();
+    await expect(r.connect(buyer).offer(20, 6, [10000, 15000, 20000])).to.be.revertedWith("PROVIDER");
+    await expect(credit.connect(buyer).fund(buyer.address, 1000n)).to.be.revertedWith("CREDIT");
+    await expect(r.connect(backup).offer(21, 6, [10000, 15000, 20000])).to.be.revertedWith("LIMIT");
+    await expect(r.connect(backup).offer(20, 6, [30100, 15000, 20000])).to.be.revertedWith("RATE");
+    const signed = await booking();
+    await expect(r.connect(buyer).reserveFor(...signed)).to.be.revertedWith("PAIR");
+    await r.connect(backup).offer(20, 6, [0, 15000, 20000]);
+    await expect(r.connect(verifier).reserveFor(...signed)).to.be.revertedWith("OFFER");
+    expect(await credit.issued(buyer.address)).to.equal(false);
+  });
+
+  it("rejects replay, oversold shared capacity and short or misaligned slots without charging twice", async () => {
+    const { registry: r, credit, buyer, primary, verifier, other, start, booking } = await pair();
+    await r.connect(primary).offer(2, 6, [10000, 15000, 20000]);
+    const first = await booking();
+    const wrong = await booking(buyer, 222n, { start: start + 1n });
+    await expect(r.connect(verifier).reserveFor(...wrong)).to.be.revertedWith("SLOT");
+    await expect(r.connect(verifier).reserveFor(...await booking(buyer, 222n, { end: start + 30n }))).to.be.revertedWith("SLA");
+    await expect(r.connect(verifier).reserveFor(...first)).to.emit(r, "CapacityReserved").withArgs(start, start + 60n, 2n);
+    await expect(r.connect(verifier).reserveFor(...first)).to.be.revertedWithCustomError(r, "UsedReservation");
+    await expect(r.connect(verifier).reserveFor(...await booking(other, 333n, { serviceClass: "papers", unitPrice: 15000n })))
+      .to.be.revertedWith("NO_CAPACITY");
+    expect(await r.sold(start)).to.equal(2n);
+    expect(await r.sold(start + 60n)).to.equal(0n);
+    expect(await credit.balanceOf(buyer.address)).to.equal(940000n);
+    expect(await credit.issued(other.address)).to.equal(false);
+  });
+
+  it("requires an in-window, signed and non-empty delivery digest and atomically refunds unused units", async () => {
+    const ctx = await pair();
+    const { registry: r, credit, buyer, primary, verifier, start } = ctx;
+    await r.connect(verifier).reserveFor(...await ctx.booking());
+    const cp = emptyList({ commitmentId: 1n, ownerEpoch: 1n, sequence: 1n, successPrimary: 0n, successBackup: 1n,
+      breachPrimary: 1n, breachBackup: 0n, evidenceHash: ethers.id("signed report"), purpose: 2, deadline: start + 120n });
+    const sig = await signCp(ctx, cp);
+    await expect(r.connect(verifier).finish(cp, sig)).to.be.revertedWith("COUNTS");
+    await warp(100);
+    await expect(r.connect(primary).finish(cp, sig)).to.be.revertedWith("REPORT");
+    await expect(r.connect(verifier).closeWithCheckpoint(cp, sig)).to.be.revertedWith("REPORT");
+    await expect(r.connect(verifier).finish({ ...cp, evidenceHash: ethers.ZeroHash }, sig)).to.be.revertedWith("REPORT");
+    await expect(r.connect(verifier).finish({ ...cp, breachPrimary: 3n }, sig)).to.be.revertedWith("COUNTS");
+    await expect(r.connect(verifier).finish({ ...cp, successBackup: 0n }, sig)).to.be.revertedWithCustomError(r, "InvalidSignature");
+    await expect(r.connect(verifier).finish(cp, sig)).to.emit(r, "DeliverySettled").withArgs(1n, cp.evidenceHash, 60000n, 30000n);
+    expect(await credit.balanceOf(buyer.address)).to.equal(970000n);
+    expect((await r.readOrder(1)).escrow).to.equal(0n);
+    await expect(r.connect(verifier).finish(cp, sig)).to.be.revertedWithCustomError(r, "AlreadySettled");
+  });
+});

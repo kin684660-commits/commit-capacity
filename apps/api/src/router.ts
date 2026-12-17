@@ -123,8 +123,8 @@ export async function getReservationView(db: Db, id: string, nowSec: number) {
   const r = row.rows[0];
   if (!r) throw new ApiError("INVALID_INPUT", "unknown commitment");
   const reqs = await db.query<Record<string, unknown>>(
-    `SELECT id, client_request_id, status, created_at FROM logical_requests WHERE reservation_id = $1 ORDER BY created_at`,
-    [id],
+    `SELECT id, client_request_id, status, created_at FROM logical_requests WHERE reservation_id = $1 AND epoch = $2 ORDER BY created_at`,
+    [id, r.owner_epoch],
   );
   const start = Number(r.start_ts);
   const end = Number(r.end_ts);
@@ -154,7 +154,14 @@ export async function getReservationView(db: Db, id: string, nowSec: number) {
   };
 }
 
-export async function getLogical(db: Db, id: string) {
+export async function getLogical(db: Db, id: string, owner?: string) {
+  if (owner) {
+    const allowed = await db.query(
+      `SELECT l.id FROM logical_requests l JOIN reservations r ON r.id=l.reservation_id
+       WHERE l.id=$1 AND l.epoch=r.owner_epoch AND lower(r.buyer)=lower($2)`, [id, owner],
+    );
+    if (!allowed.rows.length) throw new ApiError("NOT_OWNER", "not the current owner", 403);
+  }
   const req = await db.query<Record<string, unknown>>(`SELECT * FROM logical_requests WHERE id = $1`, [id]);
   if (!req.rows[0]) throw new ApiError("INVALID_INPUT", "unknown request");
   const attempts = await db.query<Record<string, unknown>>(
@@ -219,14 +226,15 @@ export async function executeRequest(
   const hash = payloadHash(query);
 
   const existing = await db.query<{ id: string; payload_hash: string }>(
-    `SELECT id, payload_hash FROM logical_requests WHERE reservation_id = $1 AND client_request_id = $2`,
-    [reservationId, clientRequestId],
+    `SELECT l.id, l.payload_hash FROM logical_requests l JOIN reservations r ON r.id = l.reservation_id
+     WHERE l.reservation_id = $1 AND l.client_request_id = $2 AND l.epoch=r.owner_epoch AND lower(r.buyer)=lower($3)`,
+    [reservationId, clientRequestId, owner],
   );
   if (existing.rows[0]) {
     if (existing.rows[0].payload_hash !== hash) {
       throw new ApiError("IDEMPOTENCY_CONFLICT", "same request id, different payload", 409);
     }
-    return getLogical(db, existing.rows[0].id);
+    return getLogical(db, existing.rows[0].id, owner);
   }
 
   let logicalId: string;
@@ -285,10 +293,11 @@ export async function executeRequest(
     const msg = String((err as Error).message || err);
     if (msg.includes("unique") || msg.includes("UNIQUE")) {
       const again = await db.query<{ id: string; payload_hash: string }>(
-        `SELECT id, payload_hash FROM logical_requests WHERE reservation_id = $1 AND client_request_id = $2`,
-        [reservationId, clientRequestId],
+        `SELECT l.id, l.payload_hash FROM logical_requests l JOIN reservations r ON r.id=l.reservation_id
+         WHERE l.reservation_id=$1 AND l.client_request_id=$2 AND l.epoch=r.owner_epoch AND lower(r.buyer)=lower($3)`,
+        [reservationId, clientRequestId, owner],
       );
-      if (again.rows[0]?.payload_hash === hash) return getLogical(db, again.rows[0].id);
+      if (again.rows[0]?.payload_hash === hash) return getLogical(db, again.rows[0].id, owner);
       throw new ApiError("IDEMPOTENCY_CONFLICT", "same request id, different payload", 409);
     }
     throw err;
@@ -335,7 +344,7 @@ export async function executeRequest(
     ],
   );
 
-  return getLogical(db, logicalId);
+  return getLogical(db, logicalId, owner);
 }
 
 async function runAttempt(
@@ -392,8 +401,8 @@ export async function injectPrimaryFault(
   adminToken: string,
   body: { delayMs?: number; invalidSchema?: boolean; http5xx?: boolean } = {},
 ) {
-  const expected = process.env.COMMIT_PROVIDER_ADMIN_TOKEN || "change-me-local-only";
-  if (adminToken !== expected) throw new ApiError("NOT_OWNER", "admin token required", 403);
+  const expected = process.env.COMMIT_PROVIDER_ADMIN_TOKEN;
+  if (!expected || expected.length < 24 || adminToken !== expected) throw new ApiError("NOT_OWNER", "admin token required", 403);
   const r = await fetch(`${primaryUrl()}/admin/fault`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-commit-admin": expected },

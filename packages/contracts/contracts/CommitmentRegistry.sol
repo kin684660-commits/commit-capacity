@@ -211,11 +211,15 @@ contract CommitmentRegistry is EIP712, ReentrancyGuard, Pausable, Ownable {
     }
 
     function withdraw() external nonReentrant {
-        uint256 amount = claimable[msg.sender];
+        _pay(msg.sender);
+    }
+
+    function _pay(address account) internal {
+        uint256 amount = claimable[account];
         if (amount == 0) revert NothingToWithdraw();
-        claimable[msg.sender] = 0;
-        token.safeTransfer(msg.sender, amount);
-        emit Withdrawal(msg.sender, amount);
+        claimable[account] = 0;
+        token.safeTransfer(account, amount);
+        emit Withdrawal(account, amount);
     }
 
     function createCommitment(
@@ -227,13 +231,21 @@ contract CommitmentRegistry is EIP712, ReentrancyGuard, Pausable, Ownable {
         Terms calldata terms,
         Sigs calldata sigs
     ) external nonReentrant whenNotPaused returns (uint256 id) {
-        address buyer = msg.sender;
+        return _create(msg.sender, reservationId, nonce, deadline, primary, backup, terms, sigs);
+    }
+
+    // Retain the contest entry point. A sponsored registry may relay the same
+    // four signatures for a buyer who never gives its signing key to us.
+    function _create(
+        address buyer, uint256 reservationId, uint256 nonce, uint256 deadline,
+        address primary, address backup, Terms calldata terms, Sigs calldata sigs
+    ) internal returns (uint256 id) {
         if (buyer == address(0)) revert NotBuyer();
         if (block.timestamp > deadline) revert ExpiredDeadline();
         if (reservationUsed[reservationId]) revert UsedReservation();
         if (nonce != nonces[buyer]) revert WrongNonce();
         if (primary == address(0) || backup == address(0)) revert ZeroAddress();
-        if (primary == backup) revert SameProvider();
+        if (primary == backup || primary == buyer || backup == buyer || buyer == verifier || primary == verifier || backup == verifier) revert SameProvider();
         if (terms.asset != address(token)) revert WrongAsset();
         if (terms.chainId != block.chainid) revert WrongChain();
         if (terms.end <= terms.start || terms.quantity == 0) revert InvalidWindow();
@@ -248,6 +260,7 @@ contract CommitmentRegistry is EIP712, ReentrancyGuard, Pausable, Ownable {
         _requireSig(digest, sigs.backup, backup);
         _requireSig(digest, sigs.verifier, verifier);
 
+        _admit(buyer, primary, backup, terms);
         uint256 exec = terms.quantity * terms.unitPrice;
         uint256 buyerTotal = exec + terms.primaryReservationFee + terms.backupReservationFee;
         if (freeBond[primary] < terms.bondPerProvider) revert InsufficientBond();
@@ -292,7 +305,10 @@ contract CommitmentRegistry is EIP712, ReentrancyGuard, Pausable, Ownable {
         emit Created(id, buyer, termsHash_, exec);
     }
 
+    function _admit(address, address, address, Terms calldata) internal virtual {}
+
     function submitCheckpoint(Checkpoint calldata cp, bytes calldata verifierSig) external nonReentrant {
+        if (cp.purpose != PURPOSE_USAGE && cp.purpose != PURPOSE_FINAL) revert BadPurpose();
         _applyCheckpoint(cp, verifierSig, false);
     }
 
@@ -348,12 +364,13 @@ contract CommitmentRegistry is EIP712, ReentrancyGuard, Pausable, Ownable {
 
     function forceSettle(uint256 id) external nonReentrant {
         Commitment storage c = commitments[id];
+        if (c.owner == address(0)) revert InvalidWindow();
         if (c.status == STATUS_SETTLED) revert AlreadySettled();
         if (block.timestamp < uint256(c.end) + uint256(c.graceSeconds)) revert TooEarly();
         _settle(id, c);
     }
 
-    function _applyCheckpoint(Checkpoint calldata cp, bytes calldata verifierSig, bool ownerMustCall) internal {
+    function _applyCheckpoint(Checkpoint calldata cp, bytes calldata verifierSig, bool ownerMustCall) internal virtual {
         Commitment storage c = commitments[cp.commitmentId];
         if (c.owner == address(0)) revert InvalidWindow();
         if (c.status == STATUS_SETTLED) revert AlreadySettled();
@@ -362,10 +379,10 @@ contract CommitmentRegistry is EIP712, ReentrancyGuard, Pausable, Ownable {
         if (cp.sequence != c.sequence + 1) revert WrongSequence();
         if (ownerMustCall && msg.sender != c.owner) revert NotOwner();
         if (c.listed && cp.purpose != PURPOSE_LIST) revert ListedLocked();
-        if (c.status == STATUS_CLOSED && cp.purpose != PURPOSE_FINAL) revert NotClosable();
+        if (c.status != STATUS_OPEN || c.finalReady) revert NotClosable();
 
         if (cp.purpose == PURPOSE_USAGE) {
-            if (block.timestamp >= c.end) revert InvalidWindow();
+            if (block.timestamp < c.start || block.timestamp >= c.end) revert InvalidWindow();
         } else if (cp.purpose == PURPOSE_FINAL) {
             if (block.timestamp < c.end) revert TooEarly();
         } else if (cp.purpose != PURPOSE_LIST && cp.purpose != PURPOSE_CLOSE) {
@@ -394,7 +411,7 @@ contract CommitmentRegistry is EIP712, ReentrancyGuard, Pausable, Ownable {
         );
         _requireSig(digest, verifierSig, verifier);
 
-        _applyCounts(c, cp.successPrimary, cp.successBackup, cp.breachPrimary, cp.breachBackup);
+        _applyCounts(cp.commitmentId, c, cp.successPrimary, cp.successBackup, cp.breachPrimary, cp.breachBackup);
         c.sequence = cp.sequence;
 
         if (cp.purpose == PURPOSE_LIST) {
@@ -414,7 +431,7 @@ contract CommitmentRegistry is EIP712, ReentrancyGuard, Pausable, Ownable {
         emit CheckpointApplied(cp.commitmentId, cp.sequence, cp.purpose, cp.evidenceHash);
     }
 
-    function _applyCounts(Commitment storage c, uint256 sp, uint256 sb, uint256 bp, uint256 bb) internal {
+    function _applyCounts(uint256 id, Commitment storage c, uint256 sp, uint256 sb, uint256 bp, uint256 bb) internal {
         if (sp < c.successPrimary || sb < c.successBackup || bp < c.breachPrimary || bb < c.breachBackup) {
             revert CountsRegressed();
         }
@@ -428,24 +445,25 @@ contract CommitmentRegistry is EIP712, ReentrancyGuard, Pausable, Ownable {
         c.escrow -= pay;
         claimable[c.primary] += dP * c.unitPrice;
         claimable[c.backup] += dB * c.unitPrice;
-        _penalize(c, c.primary, true, eP);
-        _penalize(c, c.backup, false, eB);
+        _penalize(id, c, c.primary, true, eP);
+        _penalize(id, c, c.backup, false, eB);
         c.successPrimary = sp;
         c.successBackup = sb;
         c.breachPrimary = bp;
         c.breachBackup = bb;
     }
 
-    function _penalize(Commitment storage c, address provider, bool isPrimary, uint256 times) internal {
-        for (uint256 i = 0; i < times; i++) {
-            uint256 locked = isPrimary ? c.lockedBondP : c.lockedBondB;
-            uint256 cut = locked < c.penaltyPerAttempt ? locked : c.penaltyPerAttempt;
-            if (cut == 0) continue;
-            if (isPrimary) c.lockedBondP -= cut;
-            else c.lockedBondB -= cut;
-            claimable[c.owner] += cut;
-            emit PenaltyAccrued(0, provider, cut);
-        }
+    // A single event is the total cut for one provider in this checkpoint.
+    // Cap before multiplying, including for an adversarially large counter.
+    function _penalize(uint256 id, Commitment storage c, address provider, bool isPrimary, uint256 times) internal {
+        uint256 locked = isPrimary ? c.lockedBondP : c.lockedBondB;
+        uint256 rate = c.penaltyPerAttempt;
+        if (times == 0 || locked == 0 || rate == 0) return;
+        uint256 cut = times > locked / rate ? locked : times * rate;
+        if (isPrimary) c.lockedBondP -= cut;
+        else c.lockedBondB -= cut;
+        claimable[c.owner] += cut;
+        emit PenaltyAccrued(id, provider, cut);
     }
 
     function _settle(uint256 id, Commitment storage c) internal {

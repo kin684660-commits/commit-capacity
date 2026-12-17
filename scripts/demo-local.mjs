@@ -4,6 +4,8 @@
  * Does not deploy to X Layer. Ctrl+C stops child processes.
  */
 import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+const localAdmin = randomBytes(32).toString("hex");
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -79,7 +81,9 @@ function sessionCookie(res) {
 async function json(pathname, opts = {}) {
   const r = await fetch(`${api}${pathname}`, {
     ...opts,
-    headers: { "content-type": "application/json", ...(opts.headers || {}) },
+    headers: { "content-type": "application/json",
+      ...(pathname.startsWith("/api/admin/") || pathname === "/api/evidence" ? { "x-commit-admin": localAdmin } : {}),
+      ...(opts.headers || {}) },
   });
   const body = await r.json();
   if (!r.ok) throw new Error(`${pathname} ${r.status} ${JSON.stringify(body)}`);
@@ -130,6 +134,7 @@ if (!fs.existsSync(chainFile)) throw new Error("deploy did not write .local/chai
 const chain = JSON.parse(fs.readFileSync(chainFile, "utf8"));
 
 const apiEnv = {
+  COMMIT_PROVIDER_ADMIN_TOKEN: localAdmin,
   COMMIT_API_PORT: String(apiPort),
   COMMIT_PGLITE_DIR: pglite,
   COMMIT_ALLOW_DEV_SESSION: "1",
@@ -144,7 +149,7 @@ const apiEnv = {
   COMMIT_VERIFIER: chain.verifier,
 };
 
-run(process.execPath, [path.join(root, "apps/providers/src/launch.mjs")]);
+run(process.execPath, [path.join(root, "apps/providers/src/launch.mjs")], { COMMIT_PROVIDER_ADMIN_TOKEN: localAdmin });
 run(
   process.execPath,
   [
@@ -192,14 +197,14 @@ const t05 = await json(`/api/commitments/${reserved.reservationId}/execute`, {
   headers: { cookie: sellerCookie },
   body: JSON.stringify({ query: "EIP-712", clientRequestId: "demo-t05" }),
 });
-await json("/api/admin/outbox");
+await json("/api/admin/outbox", { method: "POST" });
 await new Promise((r) => setTimeout(r, 1100));
 
 await fetch(`${api}/api/admin/demo/fault`, {
   method: "POST",
   headers: {
     "content-type": "application/json",
-    "x-commit-admin": process.env.COMMIT_PROVIDER_ADMIN_TOKEN || "change-me-local-only",
+    "x-commit-admin": localAdmin,
   },
   body: JSON.stringify({ delayMs: timeoutMs + 3000 }),
 });
@@ -208,7 +213,7 @@ const t06 = await json(`/api/commitments/${reserved.reservationId}/execute`, {
   headers: { cookie: sellerCookie },
   body: JSON.stringify({ query: "RFC", clientRequestId: "demo-t06" }),
 });
-await json("/api/admin/outbox");
+await json("/api/admin/outbox", { method: "POST" });
 
 const listing = await json(`/api/commitments/${reserved.reservationId}/prepare-list`, {
   method: "POST",
@@ -226,7 +231,7 @@ const t21 = await json(`/api/commitments/${reserved.reservationId}/execute`, {
   headers: { cookie: buyerCookie },
   body: JSON.stringify({ query: "after-buy", clientRequestId: "demo-t21" }),
 });
-await json("/api/admin/outbox");
+await json("/api/admin/outbox", { method: "POST" });
 
 const closed = await json(`/api/commitments/${reserved.reservationId}/prepare-close`, {
   method: "POST",
@@ -236,7 +241,7 @@ const t30 = await json(
   `/api/admin/t30?seller=${SELLER}&buyer=${BUYER}`,
 );
 
-const view = await json(`/api/commitments/${reserved.reservationId}`);
+const view = await json(`/api/commitments/${reserved.reservationId}`, { headers: { cookie: buyerCookie } });
 const evidence = await json("/api/evidence", {
   method: "POST",
   body: JSON.stringify({
