@@ -786,6 +786,11 @@
       "Quote": {
         "type": "object",
         "properties": {
+          "reservationUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "Short-lived browser handoff on a direct quote response. Carry the fragment intact, keep private and confirm manually before expiry."
+          },
           "quoteId": {
             "type": "string",
             "pattern": "^qte_[a-f0-9]{32}$"

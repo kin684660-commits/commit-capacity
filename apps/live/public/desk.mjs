@@ -1,5 +1,6 @@
 import { $, $$, api, esc, fmt, clock, short, link, code, line, icon, tag, title, errorText } from './ui.mjs';
 import { booking } from './booking.mjs';
+import { handoff } from './handoff.mjs';
 import { learn } from './learn.mjs';
 import { detail, myOrders } from './records.mjs';
 
@@ -30,7 +31,7 @@ function guide(c) {
       '免费获取报价。确认预约需要一次 EIP-712 签名，执行和验收不依赖浏览器在线。'
     ) +
     `<div class="grid guide"><div>
- <section class="surface"><h2>01　询价</h2><p>原比赛的服务入口是 Commit Capacity Quote。既有 POST 路径可用。询价无需钱包、不会收款，也不会提前占用时段。</p>
+ <section class="surface"><h2>01　询价</h2><p>原比赛的服务入口是 Commit Capacity Quote。既有 POST 路径可用。询价无需钱包、不会收款，也不会提前占用时段。Agent 可在到期前将 reservationUrl 交给需求方核对并签署。此链接能读到查询，请勿公开转发。</p>
  <pre>curl -X POST '${host}/api/capacity/quote' \\
   -H 'Content-Type: application/json' \\
   -d '{"service":"rfc","query":"HTTP","quantity":2,"timeoutMs":5000}'</pre>
@@ -91,7 +92,14 @@ function guide(c) {
         quantity: 2,
         timeoutMs: 5000,
       });
-      $('#demoreply').innerHTML = '<pre>' + esc(JSON.stringify(q, null, 2)) + '</pre>';
+      const url = new URL(q.reservationUrl);
+      if (url.origin !== location.origin || url.pathname !== '/reserve') throw Error('报价链接与本站不符');
+      $('#demoreply').innerHTML =
+        '<p><a href="' +
+        esc(url.href) +
+        '" class="primary" id="handoff">继续这笔报价 →</a></p><pre>' +
+        esc(JSON.stringify(q, null, 2)) +
+        '</pre>';
     } catch (e) {
       $('#demoreply').textContent = errorText(e);
     } finally {
@@ -208,6 +216,7 @@ async function boot() {
   if (lab) return learn(c, session);
   if (path === '/orders' || path.startsWith('/commitments')) return myOrders();
   if (path.startsWith('/orders/')) return detail(path.split('/')[2]);
+  if (location.hash.startsWith('#offer=')) return handoff(c, session);
   return booking(c, session);
 }
 boot().catch((e) => {

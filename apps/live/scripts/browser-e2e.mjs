@@ -47,7 +47,15 @@ async function capture(p, id) {
   }));
   assert(measure.contentWidth <= measure.width + 1, 'Horizontal overflow: ' + id);
   assert(measure.pricesFit, 'Broken price: ' + id);
-  await p.screenshot({ path: join(dir, id + '.png'), fullPage: true });
+  // A single viewport avoids duplicate compositor tiles in long mobile captures.
+  const size = p.viewportSize();
+  try {
+    const height = Math.ceil(await p.evaluate(() => document.documentElement.scrollHeight));
+    if (height > size.height) await p.setViewportSize({ width: size.width, height: height + 2 });
+    await p.screenshot({ path: join(dir, id + '.png') });
+  } finally {
+    await p.setViewportSize(size);
+  }
   report.screens.push({ id, ...measure });
   save();
 }

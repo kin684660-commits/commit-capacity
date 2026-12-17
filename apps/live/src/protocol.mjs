@@ -14,7 +14,7 @@ export const SERVICES = {
     backup: 'Nova · TF-IDF',
     unit: 10000,
     example: 'HTTP',
-    policy: '可定位的 RFC 编号与标题，关键词匹配，按约定条数验收',
+    policy: '检索 RFC 目录与项目协议资料，返回匹配的编号或记录标识、标题和来源，按约定条数验收',
   },
   papers: {
     name: '学术文献检索',
@@ -188,11 +188,15 @@ export function verifyQuote(q, config, input) {
     const o = q.order,
       s = SERVICES[o.service],
       a = q.asset;
+    // Retain offline verification for signed receipts from the initial 0.2 build.
+    const prior = !config && o.version === '2026-12-17.2';
+    const policy =
+      prior && o.service === 'rfc' ? '可定位的 RFC 编号与标题，关键词匹配，按约定条数验收' : s.policy;
     const is = (v, lo, hi) => Number.isSafeInteger(v) && v >= lo && v <= hi;
     if (
       !Object.hasOwn(SERVICES, o.service) ||
       !/^qte_[a-f0-9]{32}$/.test(q.quoteId) ||
-      o.version !== '2026-12-17.2' ||
+      (!prior && o.version !== '2026-12-17.3') ||
       q.schemaVersion !== 'search.v2' ||
       a.chainId !== CHAIN ||
       a.testOnly !== true ||
@@ -213,7 +217,7 @@ export function verifyQuote(q, config, input) {
         config.judge !== q.judge ||
         config.services[o.service]?.unit !== o.unitPrice ||
         config.offerHash !== o.offerHash ||
-        o.source !== (o.service === 'rfc' ? config.source.sha256 : s.method))
+        o.source !== (o.service === 'rfc' ? config.source.catalogHash : s.method))
     )
       return false;
     if (
@@ -235,7 +239,7 @@ export function verifyQuote(q, config, input) {
       o.reviewSeconds !== REVIEW_SECONDS ||
       o.expiry !== 'unused-execution-refund' ||
       !SCENARIOS.includes(o.mode) ||
-      o.acceptance !== s.policy ||
+      o.acceptance !== policy ||
       !is(o.unitPrice, 1000, 30000) ||
       o.unitPrice % 1000 ||
       !Number.isSafeInteger(q.deadline) ||

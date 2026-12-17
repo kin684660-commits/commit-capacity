@@ -22,7 +22,7 @@ async function rig(t, options = {}) {
     await instance.close();
     rmSync(folder, { recursive: true, force: true });
   });
-  const request = (path, init) => fetch(instance.origin + path, init);
+  const request = (path, init) => fetch('http://127.0.0.1:' + instance.port + path, init);
   async function session() {
     const r = await request('/api/live/session', json());
     const cookie = r.headers.get('set-cookie').split(';')[0],
@@ -190,4 +190,112 @@ test('quota limits live quote volume and resets with the clock', async (t) => {
   assert.equal((await request('/api/capacity/quote?service=market')).status, 429);
   now += 60001;
   assert.equal((await request('/api/capacity/quote?service=market')).status, 200);
+});
+
+test('external quote handoff binds fragment and original terms, consumes once and expires without booking', async (t) => {
+  let time = Date.now();
+  const { request, session } = await rig(t, { now: () => time, auto: false });
+  const owner = await session(),
+    outsider = await session();
+  const q = await (await request('/api/capacity/quote', json({ quantity: 3, query: 'okx x layer' }))).json();
+  assert.equal(q.preview > 0, true);
+  const link = new URL(q.reservationUrl);
+  assert.equal(link.pathname, '/reserve');
+  assert.equal(link.search, '');
+  assert.equal(link.hash, '#offer=' + q.quoteId + '.' + q.termsHash);
+  assert.equal((await request('/reserve')).status, 200);
+  assert.equal((await (await owner.get('/api/live/orders')).json()).orders.length, 0);
+  const acct = privateKeyToAccount(generatePrivateKey());
+  const args = { quoteId: q.quoteId, buyer: acct.address };
+  const prepared = await (await owner.post('/api/live/prepare', args)).json();
+  assert.equal(prepared.quote.termsHash, q.termsHash);
+  assert.equal(
+    prepared.typed.message.reservationId,
+    intent(q, acct.address, owner.sessionHash).message.reservationId
+  );
+  const signed = { ...args, signature: await acct.signTypedData(prepared.typed) };
+  const booked = await (await owner.post('/api/reservations', signed)).json();
+  assert.match(booked.id, /^rsv_/);
+  const used = await outsider.post('/api/live/prepare', args);
+  assert.equal(used.status, 409);
+  assert.equal((await used.json()).error.code, 'USED');
+  assert.equal((await (await owner.post('/api/reservations', signed)).json()).id, booked.id);
+  const next = await (await request('/api/capacity/quote', json({}))).json();
+  time = (next.deadline + 1) * 1000;
+  const late = await outsider.post('/api/live/prepare', { ...args, quoteId: next.quoteId });
+  assert.equal(late.status, 409);
+  assert.equal((await late.json()).error.code, 'EXPIRED');
+  assert.equal((await (await outsider.get('/api/live/orders')).json()).orders.length, 0);
+});
+test('HTTPS deployment uses host-only Secure sessions and refuses foreign origins', async (t) => {
+  const { server } = await rig(t, { origin: 'https://commit.jibai.site' });
+  const url = 'http://127.0.0.1:' + server.port;
+  assert.equal((await fetch(url + '/api/health')).status, 403);
+  const likely = { host: 'commit.jibai.site' };
+  // Node fetch controls Host. Use the core HTTP client to model the TLS reverse proxy.
+  const { request: post } = await import('node:http');
+  const postAt = (origin) =>
+    new Promise((resolve, reject) => {
+      const http = post(
+        new URL('/api/live/session', url),
+        { method: 'POST', headers: { ...likely, origin, 'content-type': 'application/json' } },
+        (res) => {
+          res.resume();
+          res.on('end', () => resolve({ status: res.statusCode, cookie: res.headers['set-cookie']?.[0] }));
+        }
+      );
+      http.on('error', reject);
+      http.end('{}');
+    });
+  assert.equal((await postAt('https://unrelated.invalid')).status, 403);
+  const response = await postAt('https://commit.jibai.site');
+  assert.equal(response.status, 200);
+  assert.match(response.cookie, /^__Host-commit_live=/);
+  assert.match(response.cookie, /Path=\/; Max-Age=2592000; SameSite=Strict; HttpOnly; Secure$/);
+  assert.doesNotMatch(response.cookie, /Domain=/i);
+});
+
+test('nine simultaneous buyers competing for six shared lanes receive six receipts, three conflicts and no extra debit', async (t) => {
+  const time = Date.now();
+  const { request, session, server } = await rig(t, { auto: false, now: () => time });
+  const clients = await Promise.all(
+    Array.from({ length: 9 }, async (_, index) => {
+      const owner = await session(),
+        acct = privateKeyToAccount(generatePrivateKey());
+      const service = ['rfc', 'papers', 'market'][index % 3];
+      const q = await (await request('/api/capacity/quote', json({ service, leadSeconds: 90 }))).json();
+      const signed = await acct.signTypedData(intent(q, acct.address, owner.sessionHash));
+      return {
+        post: owner.post,
+        get: owner.get,
+        args: { quoteId: q.quoteId, buyer: acct.address, signature: signed },
+        q,
+      };
+    })
+  );
+  assert.equal(new Set(clients.map((x) => x.q.window.start)).size, 1);
+  const before = (await server.health()).block;
+  const settled = await Promise.all(
+    clients.map(async ({ post, args, get }) => {
+      const r = await post('/api/reservations', args);
+      const data = await r.json();
+      const rows = (await (await get('/api/live/orders')).json()).orders;
+      if (r.status === 409) {
+        assert.equal(data.error.code, 'NO_CAPACITY');
+        assert.equal(rows.length, 0);
+        return false;
+      }
+      assert.equal(r.status, 200);
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0].id, data.id);
+      return data.id;
+    })
+  );
+  assert.equal(new Set(settled.filter(Boolean)).size, 6);
+  assert.equal(settled.filter((x) => !x).length, 3);
+  assert.equal((await server.health()).block, before + 6);
+  const blocked = await request('/api/capacity/quote', json({ start: clients[0].q.window.start }));
+  assert.equal(blocked.status, 409);
+  const next = await (await request('/api/capacity/quote', json({ leadSeconds: 90 }))).json();
+  assert.equal(next.window.start, clients[0].q.window.end);
 });

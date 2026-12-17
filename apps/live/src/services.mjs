@@ -6,6 +6,7 @@ export const INDEX = {
   source: index.source,
   asOf: index.asOf,
   sha256: index.xmlSha256,
+  catalogHash: hash([index.xmlSha256, index.items, archive]),
   count: index.items.length,
 };
 const unique = (a) => [...new Set(a)];

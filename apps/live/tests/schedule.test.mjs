@@ -307,3 +307,23 @@ test('offline verifier checks raw headers, receipts, logs, quantities, delivery 
     await assert.rejects(verifyOrder(fake));
   }
 });
+
+test('calendar validation rejects impossible or ambiguous windows and supports equivalent time zones', () => {
+  const t = Date.parse('2027-02-28T00:00:00Z') / 1000;
+  for (const start of [
+    '2027-02-29T04:00:00Z',
+    '2027-02-30T04:00:00Z',
+    '2027-03-01T04:00:00',
+    '2027-03-01T24:00:00+00:00',
+  ]) {
+    assert.throws(() => parseInput({ start }, t), { code: 'START' });
+  }
+  const local = parseInput({ start: '2027-02-28T08:01:00+08:00' }, t);
+  const utc = parseInput({ start: '2027-02-28T00:01:00.000Z' }, t);
+  assert.equal(local.start, t + 60);
+  assert.deepEqual(local, utc);
+  assert.throws(
+    () => parseInput({ window: { start: '2027-03-01T00:00:00Z', end: '2027-02-29T00:01:00Z' } }, t),
+    { code: 'END' }
+  );
+});

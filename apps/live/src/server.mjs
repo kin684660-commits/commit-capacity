@@ -318,7 +318,9 @@ export async function listen({
         limit(req, 'quote', 60);
         const input = read ? Object.fromEntries(url.searchParams) : await body(req);
         const value = await desk.quote(input);
-        return send(200, { ...value, traceId: requestId, serverTime: now() });
+        // A short-lived handoff for external Agents. The fragment stays off HTTP access logs.
+        const reservationUrl = primaryURL + '/reserve#offer=' + value.quoteId + '.' + value.termsHash;
+        return send(200, { ...value, reservationUrl, traceId: requestId, serverTime: now() });
       }
       if (post) {
         fail(

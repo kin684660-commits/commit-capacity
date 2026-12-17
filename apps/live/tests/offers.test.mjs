@@ -128,7 +128,7 @@ test('client rejects contradictory payment, identity, timing, SLA and provider f
     c = await bootstrap(sql, now);
   const q = makeQuote(sql, c, { quantity: 1, query: 'HTTP' }, now);
   q.serverTime = now * 1000;
-  const config = { ...c, ...c.catalog, source: { sha256: q.order.source }, testOnly: true };
+  const config = { ...c, ...c.catalog, source: { catalogHash: q.order.source }, testOnly: true };
   const input = {
     service: 'rfc',
     query: 'HTTP',

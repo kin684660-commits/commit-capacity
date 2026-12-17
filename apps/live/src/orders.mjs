@@ -29,6 +29,20 @@ const integer = (value, low, high, name) => {
 const iso = (s) => new Date(s * 1000).toISOString(),
   sec = (ms) => Math.floor(ms / 1000),
   bucket = (t) => Math.ceil(t / TICK) * TICK;
+// Date.parse normalizes invalid calendar days such as 30 February. Validate
+// the written day first, then parse the explicitly offset timestamp.
+function validTime(value) {
+  if (typeof value !== 'string') return false;
+  const m =
+    /^(\d{4})-(\d\d)-(\d\d)T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.exec(
+      value
+    );
+  if (!m || !Number.isFinite(Date.parse(value))) return false;
+  return (
+    new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).toISOString().slice(0, 10) ===
+    value.slice(0, 10)
+  );
+}
 export function parseInput(input, now) {
   const keys = [
     'service',
@@ -103,12 +117,7 @@ export function parseInput(input, now) {
   });
   const lead = integer(input.leadSeconds ?? 20, 10, 86400 * 7, '提前量');
   const explicit = input.window?.start ?? input.start;
-  if (explicit !== undefined)
-    fail(
-      typeof explicit === 'string' && /(?:Z|[+-]\d\d:\d\d)$/.test(explicit),
-      'START',
-      '提交带时区的 ISO 时间'
-    );
+  if (explicit !== undefined) fail(validTime(explicit), 'START', '提交带时区的 ISO 时间');
   const raw = explicit === undefined ? now + lead : Date.parse(explicit) / 1000;
   fail(
     Number.isFinite(raw) && raw >= now + 8 && raw <= now + 86400 * 7,
@@ -120,10 +129,7 @@ export function parseInput(input, now) {
   let width = integer(input.windowSec ?? Math.max(60, bucket(minDuration + 5)), 30, 900, '交付窗口');
   if (input.window?.end !== undefined) {
     const end = input.window.end;
-    fail(
-      typeof end === 'string' && /(?:Z|[+-]\d\d:\d\d)$/.test(end) && Number.isFinite(Date.parse(end)),
-      'END'
-    );
+    fail(validTime(end), 'END');
     width = Math.floor((Date.parse(end) / 1000 - start) / TICK) * TICK;
   }
   width = bucket(width);
@@ -133,7 +139,7 @@ export function parseInput(input, now) {
     '每次调用需要为两次尝试和排队时间留出余量。请增加交付窗口或减少次数。'
   );
   return {
-    version: '2026-12-17.2',
+    version: '2026-12-17.3',
     service,
     quantity,
     queries: tasks,
@@ -147,7 +153,7 @@ export function parseInput(input, now) {
     reviewSeconds: REVIEW_SECONDS,
     expiry: 'unused-execution-refund',
     acceptance: s.policy,
-    source: service === 'rfc' ? INDEX.sha256 : s.method,
+    source: service === 'rfc' ? INDEX.catalogHash : s.method,
   };
 }
 export function availability(sql, order, catalog = sql.get('chain').catalog) {
@@ -355,6 +361,13 @@ export async function marketplace(sql, { slots, now = Date.now, interval = 350, 
   function prepare(owner, body) {
     return sql.exclusive(() => {
       const q = findQuote(sql, body.quoteId, sec(now()));
+      fail(!sql.one('SELECT 1 FROM orders WHERE qid=?', body.quoteId), 'USED', '这笔报价已经使用。', 409);
+      fail(
+        q.order.offerHash === chain.catalog.offerHash,
+        'OFFER_CHANGED',
+        '服务商已调整报价，请重新询价。',
+        409
+      );
       fail(typeof body.buyer === 'string' && isAddress(body.buyer), 'BUYER');
       return { quote: q, typed: intent(q, getAddress(body.buyer), owner) };
     });
