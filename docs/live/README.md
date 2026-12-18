@@ -98,7 +98,10 @@ corepack pnpm start:live
 
 Run each experiment separately with available slots. The following tests create actual sandbox orders. The `--online` flag sends public examples to data sources. Without it, the main browser suite operates on the included corpus.
 
+The [paired acceptance test](acceptance.zh-CN.md) signs two identical RFC tasks for the same window in separate browser sessions. It checks inventory before and after signing, closes both tabs across dispatch and delivery, confirms both outcomes through the UI and verifies the opening and settlement transactions and balances for each order. One request deliberately exceeds its deadline. The separate [live-mode test](../../apps/live/tests/late.test.mjs) withholds an already computed HTTP response on loopback and checks that a late result and a repeated acceptance cannot cause double payment.
+
 ```sh
+corepack pnpm test:acceptance http://127.0.0.1:4320 .local/acceptance
 corepack pnpm test:browser http://127.0.0.1:4320 .local/browser --online
 node --experimental-strip-types --import ./scripts/ts-esm.mjs \
   apps/live/scripts/browser-handoff.mjs http://127.0.0.1:4320 .local/handoff

@@ -28,6 +28,7 @@
     "test:live": "node --experimental-sqlite --experimental-strip-types --import ./scripts/ts-esm.mjs --test --test-concurrency=1 apps/live/tests/*.test.mjs",
     "test:all": "corepack pnpm build && corepack pnpm test:unit && corepack pnpm test:integration && corepack pnpm test:contracts && corepack pnpm build:live && corepack pnpm test:live",
     "test:browser": "node --experimental-strip-types --import ./scripts/ts-esm.mjs apps/live/scripts/browser-e2e.mjs",
+    "test:acceptance": "node --experimental-strip-types --import ./scripts/ts-esm.mjs apps/live/scripts/acceptance.mjs",
     "package:live": "python3 apps/live/scripts/package.py"
   },
   "engines": {
