@@ -2,6 +2,10 @@
 
 [English](README.md) · [实现与测试](docs/live/README.md) · [接口定义](apps/live/public/api/openapi.json) · [原比赛提交历史](https://github.com/kin684660-commits/commit-capacity/tree/093e87477c75a6103793cfc5b1363d53ad599e7a)
 
+**在线体验**　[预约服务](https://commit.jibai.site/reserve) · [我的订单](https://commit.jibai.site/orders) · [八步履约实验室](https://commit.jibai.site/learn) · [Agent 接口](https://commit.jibai.site/docs) · [原比赛凭证](https://commit.jibai.site/evidence/run_510deba24b1d)
+
+可直接在浏览器中签署测试订单。签约后可以关掉网页，返回同一浏览器验收并导出 JSON。先试一次 `RFC 9110`，再演练主方超时。每笔订单使用独立测试额度，请勿输入私人数据。网站通过 HTTPS 提供服务，合约运行在服务器内置的测试 EVM。
+
 Commit 把未来可用的服务次数作为预约对象。买方先看价格和时段，再确认服务条款。到点后由服务端发起调用，主服务失约可触发一次备用接管。交付按规则验收，未使用的执行费退回，可归责的违约从保证金赔付。
 
 **此分支为赛后升级版。** 原比赛记录来自 X Layer 测试网 1952。新订单运行在持久化的单机 EVM 31337，实际执行 Solidity，tCOM 没有兑换价值。禁止向本项目提供真实私钥、助记词或资金。所有网络请求均为公开数据读取或项目自己的服务，不连接交易账户。

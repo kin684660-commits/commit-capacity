@@ -2,6 +2,10 @@
 
 [简体中文](README.zh-CN.md) · [Technical guide](docs/live/README.md) · [API](apps/live/public/api/openapi.json) · [Competition source](https://github.com/kin684660-commits/commit-capacity/tree/093e87477c75a6103793cfc5b1363d53ad599e7a)
 
+**Try the public test service** · [Book](https://commit.jibai.site/reserve) · [Orders](https://commit.jibai.site/orders) · [Walkthrough](https://commit.jibai.site/learn) · [Agent API](https://commit.jibai.site/docs) · [Historical evidence](https://commit.jibai.site/evidence/run_510deba24b1d)
+
+Try `RFC 9110` first. Repeat with a simulated primary timeout. Close the page after signing, then return in the same browser to review and export your receipt. Each order uses a separate test balance. Use public sample queries only. The HTTPS service runs its own embedded test EVM.
+
 A buyer reserves future capacity at an agreed price and service level. Commit tracks each attempt, switches once when necessary, checks the delivered output and settles the order. A quoted slot is available until another buyer books it. Only a signed, admitted reservation consumes capacity.
 
 **This branch is the post-competition version.** It runs Solidity in a persistent, single-operator Ethereum VM on chain ID 31337. tCOM has no monetary value. There is no external wallet, public RPC, payment, exchange account or mainnet transaction. The original X Layer 1952 records remain separate.

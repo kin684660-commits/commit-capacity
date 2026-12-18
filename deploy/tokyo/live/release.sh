@@ -191,7 +191,7 @@ UMask=0077
 Restart=on-failure
 RestartSec=12
 TimeoutStopSec=35
-MemoryMax=420M
+MemoryMax=340M
 TasksMax=96
 LimitNOFILE=4096
 
@@ -207,7 +207,7 @@ stage() {
   node_bin="$(choose_node)" || die 'Node >=22.13 required'
   ip -o -4 addr show | awk -v ip="$bridge" 'index($4,ip"/")==1 {found=1} END {exit !found}' || die 'review bridge address'
   [[ -z "$(ss -H -ltn "sport = :$probe_port")" ]] || die 'isolated preflight port occupied'
-  [[ "$(awk '/MemAvailable:/ { print $2 }' /proc/meminfo)" -ge 550000 ]] || die 'insufficient memory for safe staging'
+  [[ "$(awk '/MemAvailable:/ { print $2 }' /proc/meminfo)" -ge 510000 ]] || die 'insufficient memory for safe staging'
   [[ "$(df -Pk /var | awk 'NR==2{print $4}')" -ge 750000 ]] || die 'insufficient free state space'
   target="$record/commit-runtime.tgz"
   if [[ ! -f "$target" ]]; then
@@ -243,7 +243,7 @@ stage() {
   systemd-analyze verify "$record/$unit" > "$record/unit-verification.log" 2>&1 || die 'unit validation failed'
   pilot="commit-preflight-$id"
   systemd-run --unit="$pilot" --collect -p DynamicUser=yes -p "RuntimeDirectory=$pilot" -p RuntimeDirectoryMode=0700 \
-    -p RuntimeMaxSec=105 -p MemoryMax=420M -p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes \
+    -p RuntimeMaxSec=105 -p MemoryMax=280M -p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes \
     -p "WorkingDirectory=$release" --setenv="COMMIT_LIVE_PORT=$probe_port" --setenv="COMMIT_LIVE_DB=/run/$pilot/pilot.sqlite" \
     "$node_bin" --experimental-sqlite "$release/server.mjs"
   trap "systemctl stop '$pilot.service' >/dev/null 2>&1 || :" EXIT
